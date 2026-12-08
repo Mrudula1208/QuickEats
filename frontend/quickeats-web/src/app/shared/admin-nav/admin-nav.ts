@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { CommonModule } from '@angular/common';
+import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-admin-nav',
@@ -11,10 +12,10 @@ import { CommonModule } from '@angular/common';
 })
 export class AdminNavComponent {
   mobileMenuOpen = signal(false);
-  adminName = localStorage.getItem('name') || 'Administrator';
-  adminEmail = localStorage.getItem('email') || 'admin@quickeats.com';
+  adminName = typeof localStorage !== 'undefined' ? localStorage.getItem('name') || 'Administrator' : 'Administrator';
+  adminEmail = typeof localStorage !== 'undefined' ? localStorage.getItem('email') || 'admin@quickeats.com' : 'admin@quickeats.com';
 
-  constructor(private router: Router) {}
+  constructor(private router: Router, private authService: AuthService) {}
 
   toggleMobileMenu(): void {
     this.mobileMenuOpen.update(v => !v);
@@ -25,13 +26,7 @@ export class AdminNavComponent {
   }
 
   logout(): void {
-    localStorage.removeItem('token');
-    localStorage.removeItem('userId');
-    localStorage.removeItem('name');
-    localStorage.removeItem('email');
-    localStorage.removeItem('role');
-    localStorage.removeItem('profileImageUrl');
-
+    this.authService.logout();
     this.router.navigate(['/login']);
   }
 }

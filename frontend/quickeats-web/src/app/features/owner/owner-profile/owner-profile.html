@@ -33,7 +33,7 @@
         <div class="op-card-head">
           <div class="op-avatar-wrap">
             @if (p!.profileImageUrl) {
-              <img [src]="p!.profileImageUrl" alt="Profile photo" class="op-avatar-img">
+              <img [src]="p!.profileImageUrl | imageUrl" alt="Profile photo" class="op-avatar-img">
             } @else {
               <div class="op-avatar">{{ getInitial(p!.name) }}</div>
             }

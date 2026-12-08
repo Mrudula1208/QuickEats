@@ -10,118 +10,136 @@
 <section class="au-content">
   <div class="au-container">
 
+    <div class="au-stats">
+      <div class="au-stat">
+        <span class="au-stat-num">{{ counts().total }}</span>
+        <span class="au-stat-label">Total Users</span>
+      </div>
+      <div class="au-stat customers">
+        <span class="au-stat-num">{{ counts().customers }}</span>
+        <span class="au-stat-label">Customers</span>
+      </div>
+      <div class="au-stat owners">
+        <span class="au-stat-num">{{ counts().owners }}</span>
+        <span class="au-stat-label">Owners</span>
+      </div>
+      <div class="au-stat admins">
+        <span class="au-stat-num">{{ counts().admins }}</span>
+        <span class="au-stat-label">Admins</span>
+      </div>
+    </div>
+
+    <div class="au-toolbar">
+      <div class="au-search">
+        <span class="material-icons">search</span>
+        <input type="text" placeholder="Search by name, email or phone..." [ngModel]="searchText()" (ngModelChange)="onSearchChange($event)">
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <select class="pagination-size-select" [ngModel]="selectedStatus()" (ngModelChange)="onStatusChange($event)" aria-label="Filter by status">
+          <option value="all">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+        <select class="pagination-size-select" [ngModel]="sortBy()" (ngModelChange)="onSortChange($event)" aria-label="Sort users">
+          <option value="createdAt">Newest Joined</option>
+          <option value="name">Name (A–Z)</option>
+          <option value="email">Email (A–Z)</option>
+          <option value="role">Role</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="au-filters">
+      @for (tab of roleTabs; track tab) {
+        <button class="au-filter-chip" [class.active]="selectedRole() === tab" (click)="onRoleChange(tab)">
+          {{ tab }}
+        </button>
+      }
+    </div>
+
     @if (isLoading()) {
       <div class="au-loading">
         <span class="material-icons spinning">progress_activity</span>
         <p>Loading users...</p>
       </div>
+    } @else if (loadError()) {
+      <div class="au-empty">
+        <span class="material-icons">cloud_off</span>
+        <h3>Failed to Load Users</h3>
+        <p>{{ loadError() }}</p>
+        <button class="btn-pagination btn-show-more" (click)="loadUsers()">Retry</button>
+      </div>
+    } @else if (users().length === 0) {
+      <div class="au-empty">
+        <span class="material-icons">people</span>
+        <h3>No Users Found</h3>
+        <p>{{ searchText() || selectedRole() !== 'All' || selectedStatus() !== 'all' ? 'No users match your filter criteria.' : 'No users registered yet.' }}</p>
+      </div>
     } @else {
-
-      <div class="au-stats">
-        <div class="au-stat">
-          <span class="au-stat-num">{{ counts().total }}</span>
-          <span class="au-stat-label">Total Users</span>
-        </div>
-        <div class="au-stat customers">
-          <span class="au-stat-num">{{ counts().customers }}</span>
-          <span class="au-stat-label">Customers</span>
-        </div>
-        <div class="au-stat owners">
-          <span class="au-stat-num">{{ counts().owners }}</span>
-          <span class="au-stat-label">Owners</span>
-        </div>
-        <div class="au-stat admins">
-          <span class="au-stat-num">{{ counts().admins }}</span>
-          <span class="au-stat-label">Admins</span>
-        </div>
-      </div>
-
-      <div class="au-toolbar">
-        <div class="au-search">
-          <span class="material-icons">search</span>
-          <input type="text" placeholder="Search by name, email or phone..." [ngModel]="searchText()" (ngModelChange)="searchText.set($event)">
-        </div>
-      </div>
-
-      <div class="au-filters">
-        @for (tab of roleTabs; track tab) {
-          <button class="au-filter-chip" [class.active]="selectedRole() === tab" (click)="selectedRole.set(tab)">
-            {{ tab }}
-          </button>
-        }
-      </div>
-
-      @if (filteredUsers().length === 0) {
-        <div class="au-empty">
-          <span class="material-icons">people</span>
-          <h3>No Users Found</h3>
-          <p>{{ users().length === 0 ? 'No users registered yet.' : 'No users match your search.' }}</p>
-        </div>
-      } @else {
-        <div class="au-table-wrap">
-          <table class="au-table">
-            <thead>
+      <div class="au-table-wrap">
+        <table class="au-table">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Email</th>
+              <th>Phone</th>
+              <th>Role</th>
+              <th>Joined</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (user of users(); track user.id) {
               <tr>
-                <th>User</th>
-                <th>Email</th>
-                <th>Phone</th>
-                <th>Role</th>
-                <th>Joined</th>
-                <th>Actions</th>
+                <td>
+                  <div class="au-user-cell">
+                    <div class="au-avatar">{{ getInitial(user.name) }}</div>
+                    <span class="au-user-name">{{ user.name }}</span>
+                  </div>
+                </td>
+                <td>{{ user.email }}</td>
+                <td>{{ user.phoneNumber || '—' }}</td>
+                <td>
+                  <span class="au-role-badge" [ngClass]="getRoleBadgeClass(user.role)">{{ user.role }}</span>
+                </td>
+                <td>{{ user.createdAt | date:'MMM d, yyyy' }}</td>
+                <td>
+                  <div class="au-row-actions">
+                    <button class="au-btn-icon view" (click)="viewUser(user)" title="View details">
+                      <span class="material-icons">visibility</span>
+                    </button>
+                    <button class="au-btn-icon delete" (click)="deleteUser(user)" title="Delete user">
+                      <span class="material-icons">delete_outline</span>
+                    </button>
+                  </div>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              @for (user of displayedUsers(); track user.id) {
-                <tr>
-                  <td>
-                    <div class="au-user-cell">
-                      <div class="au-avatar">{{ getInitial(user.name) }}</div>
-                      <span class="au-user-name">{{ user.name }}</span>
-                    </div>
-                  </td>
-                  <td>{{ user.email }}</td>
-                  <td>{{ user.phoneNumber || '—' }}</td>
-                  <td>
-                    <span class="au-role-badge" [ngClass]="getRoleBadgeClass(user.role)">{{ user.role }}</span>
-                  </td>
-                  <td>{{ user.createdAt | date:'MMM d, yyyy' }}</td>
-                  <td>
-                    <div class="au-row-actions">
-                      <button class="au-btn-icon view" (click)="viewUser(user)" title="View details">
-                        <span class="material-icons">visibility</span>
-                      </button>
-                      <button class="au-btn-icon delete" (click)="deleteUser(user)" title="Delete user">
-                        <span class="material-icons">delete_outline</span>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+            }
+          </tbody>
+        </table>
+      </div>
 
-        <!-- Pagination Controls -->
-        @if (filteredUsers().length > 10) {
-          <div class="table-pagination-footer">
-            <span class="pagination-info">
-              Showing <strong>{{ displayedUsers().length }}</strong> of <strong>{{ filteredUsers().length }}</strong> users
-            </span>
-            <div class="pagination-actions">
-              @if (hasMore()) {
-                <button class="btn-pagination btn-show-more" (click)="showMore()">
-                  <span class="material-icons">expand_more</span>
-                  Show More (+10)
-                </button>
-              }
-              <button class="btn-pagination btn-show-all" (click)="toggleShowAll()">
-                <span class="material-icons">{{ showAll() ? 'unfold_less' : 'unfold_more' }}</span>
-                {{ showAll() ? 'Collapse to 10' : 'Show All (' + filteredUsers().length + ')' }}
-              </button>
-            </div>
-          </div>
-        }
-      }
+      <div class="table-pagination-footer">
+        <span class="pagination-info">
+          Showing <strong>{{ startRecord() }}–{{ endRecord() }}</strong> of <strong>{{ totalCount() }}</strong> users
+        </span>
+        <div class="pagination-actions">
+          <select class="pagination-size-select" [ngModel]="pageSize()" (ngModelChange)="onPageSizeChange($event)" aria-label="Users per page">
+            <option [ngValue]="10">10 / page</option>
+            <option [ngValue]="20">20 / page</option>
+            <option [ngValue]="50">50 / page</option>
+          </select>
+          <button class="btn-pagination btn-show-all" [disabled]="currentPage() <= 1 || isLoading()" (click)="goToPage(currentPage() - 1)">
+            <span class="material-icons">chevron_left</span>
+            Previous
+          </button>
+          <span class="pagination-page-label">Page {{ currentPage() }} of {{ totalPages() }}</span>
+          <button class="btn-pagination btn-show-more" [disabled]="currentPage() >= totalPages() || isLoading()" (click)="goToPage(currentPage() + 1)">
+            Next
+            <span class="material-icons">chevron_right</span>
+          </button>
+        </div>
+      </div>
     }
 
   </div>

@@ -18,7 +18,7 @@
           <div class="profile-avatar-section">
             <div class="profile-avatar">
               @if (userImage) {
-                <img [src]="userImage" alt="Profile">
+                <img [src]="userImage | imageUrl" alt="Profile">
               } @else {
                 <div class="avatar-placeholder">{{ userName ? userName.charAt(0) : '?' }}</div>
               }
@@ -70,10 +70,6 @@
               <span class="material-icons">local_offer</span>
               My Coupons
             </a>
-            <button class="profile-action-btn" (click)="showPasswordSection.set(!showPasswordSection())">
-              <span class="material-icons">lock_outline</span>
-              Change Password
-            </button>
             <button class="profile-action-btn profile-action-btn--logout" (click)="logout()">
               <span class="material-icons">logout</span>
               Logout
@@ -123,54 +119,11 @@
 
               <div class="form-row">
                 <div class="form-group">
-                  <label>Phone Number</label>
+                  <label>Phone Number *</label>
                   @if (isEditing()) {
-                    <input type="tel" [(ngModel)]="profile.phoneNumber" placeholder="10-digit phone number" maxlength="10">
+                    <input type="tel" [(ngModel)]="profile.phoneNumber" placeholder="10 to 15 digit phone number" maxlength="15">
                   } @else {
                     <div class="detail-value">{{ profile.phoneNumber || 'Not set' }}</div>
-                  }
-                </div>
-                <div class="form-group">
-                  <label>Gender</label>
-                  @if (isEditing()) {
-                    <select [(ngModel)]="profile.gender">
-                      <option value="">Select</option>
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                    </select>
-                  } @else {
-                    <div class="detail-value">{{ profile.gender || 'Not set' }}</div>
-                  }
-                </div>
-              </div>
-
-              <div class="form-row">
-                <div class="form-group">
-                  <label>Date of Birth</label>
-                  @if (isEditing()) {
-                    <input type="date" [(ngModel)]="profile.dateOfBirth">
-                  } @else {
-                    <div class="detail-value">{{ profile.dateOfBirth || 'Not set' }}</div>
-                  }
-                </div>
-                <div class="form-group">
-                  <label>City</label>
-                  @if (isEditing()) {
-                    <input type="text" [(ngModel)]="profile.city" placeholder="City" maxlength="50">
-                  } @else {
-                    <div class="detail-value">{{ profile.city || 'Not set' }}</div>
-                  }
-                </div>
-              </div>
-
-              <div class="form-row">
-                <div class="form-group">
-                  <label>State</label>
-                  @if (isEditing()) {
-                    <input type="text" [(ngModel)]="profile.state" placeholder="State" maxlength="50">
-                  } @else {
-                    <div class="detail-value">{{ profile.state || 'Not set' }}</div>
                   }
                 </div>
                 <div class="form-group"></div>
@@ -302,18 +255,18 @@
                 </div>
                 <div class="form-row">
                   <div class="form-group">
-                    <label>State</label>
+                    <label>State *</label>
                     <input type="text" [(ngModel)]="newAddress.state" placeholder="State">
                   </div>
                   <div class="form-group">
-                    <label>Contact Name</label>
+                    <label>Contact Name *</label>
                     <input type="text" [(ngModel)]="newAddress.customerName" placeholder="Contact name">
                   </div>
                 </div>
                 <div class="form-row">
                   <div class="form-group">
-                    <label>Contact Phone</label>
-                    <input type="tel" [(ngModel)]="newAddress.phoneNumber" placeholder="Contact phone" maxlength="10">
+                    <label>Contact Phone *</label>
+                    <input type="tel" [(ngModel)]="newAddress.phoneNumber" placeholder="Contact phone" maxlength="15">
                   </div>
                   <div class="form-group">
                     <label class="checkbox-label">
@@ -431,76 +384,21 @@
           </div>
         </div>
 
-        <!-- Change Password -->
+        <!-- Password & Security -->
         <div class="detail-card">
           <div class="detail-card-header">
             <h3>
               <span class="material-icons">lock_outline</span>
-              Change Password
+              Password &amp; Security
             </h3>
           </div>
           <div class="detail-card-body">
-            @if (showPasswordSection()) {
-              <div class="password-form">
-                <div class="form-group">
-                  <label>Current Password *</label>
-                  <div class="password-input-wrap">
-                    <input
-                      [type]="showCurrentPassword ? 'text' : 'password'"
-                      [(ngModel)]="currentPassword"
-                      placeholder="Enter current password">
-                    <button type="button" class="password-toggle" (click)="showCurrentPassword = !showCurrentPassword">
-                      <span class="material-icons">{{ showCurrentPassword ? 'visibility_off' : 'visibility' }}</span>
-                    </button>
-                  </div>
-                </div>
-                <div class="form-group">
-                  <label>New Password *</label>
-                  <div class="password-input-wrap">
-                    <input
-                      [type]="showNewPassword ? 'text' : 'password'"
-                      [(ngModel)]="newPassword"
-                      placeholder="Minimum 6 characters">
-                    <button type="button" class="password-toggle" (click)="showNewPassword = !showNewPassword">
-                      <span class="material-icons">{{ showNewPassword ? 'visibility_off' : 'visibility' }}</span>
-                    </button>
-                  </div>
-                </div>
-                <div class="form-group">
-                  <label>Confirm New Password *</label>
-                  <div class="password-input-wrap">
-                    <input
-                      [type]="showConfirmPassword ? 'text' : 'password'"
-                      [(ngModel)]="confirmPassword"
-                      placeholder="Re-enter new password">
-                    <button type="button" class="password-toggle" (click)="showConfirmPassword = !showConfirmPassword">
-                      <span class="material-icons">{{ showConfirmPassword ? 'visibility_off' : 'visibility' }}</span>
-                    </button>
-                  </div>
-                  @if (confirmPassword && newPassword !== confirmPassword) {
-                    <span class="field-error">Passwords do not match</span>
-                  }
-                </div>
-                <div class="form-row-actions">
-                  <button class="btn-cancel" (click)="showPasswordSection.set(false)">Cancel</button>
-                  <button class="btn-primary" (click)="changePassword()">
-                    <span class="material-icons">lock</span>
-                    Update Password
-                  </button>
-                </div>
+            <div class="security-note">
+              <span class="material-icons">info_outline</span>
+              <div>
+                <p>Self-service password updates are not available right now because no password-change endpoint is configured.</p>
               </div>
-            } @else {
-              <div class="security-note">
-                <span class="material-icons">info_outline</span>
-                <div>
-                  <p>Change your account password regularly to keep your account secure.</p>
-                  <button class="btn-text" (click)="showPasswordSection.set(true)">
-                    <span class="material-icons">edit</span>
-                    Change Password
-                  </button>
-                </div>
-              </div>
-            }
+            </div>
           </div>
         </div>
 

@@ -21,7 +21,7 @@
         type="text"
         placeholder="Enter Name"
         name="name"
-        [(ngModel)]="restaurant.name"
+        [(ngModel)]="restaurant().name"
         required
         minlength="2"
         maxlength="200"
@@ -43,7 +43,7 @@
     <textarea
         placeholder="Describe your restaurant"
         name="description"
-        [(ngModel)]="restaurant.description"
+        [(ngModel)]="restaurant().description"
         maxlength="1000"></textarea>
 
     <label>Address</label>
@@ -52,7 +52,7 @@
         type="text"
         placeholder="Enter Address"
         name="address"
-        [(ngModel)]="restaurant.address"
+        [(ngModel)]="restaurant().address"
         required
         minlength="5"
         maxlength="500"
@@ -75,7 +75,7 @@
         type="tel"
         placeholder="Enter Phone Number"
         name="phoneNumber"
-        [(ngModel)]="restaurant.phoneNumber"
+        [(ngModel)]="restaurant().phoneNumber"
         required
         #phone="ngModel">
 
@@ -90,8 +90,8 @@
     <!-- Image Upload -->
     <label>Restaurant Image</label>
 
-    @if (restaurant.imageUrl && !imagePreview) {
-        <img [src]="restaurant.imageUrl" class="image-preview" alt="Current">
+    @if (restaurant().imageUrl && !imagePreview()) {
+        <img [src]="restaurant().imageUrl | imageUrl" class="image-preview" alt="Current">
     }
 
     <input
@@ -99,8 +99,8 @@
         accept="image/jpeg,image/png,image/webp"
         (change)="onFileSelected($event)">
 
-    @if (imagePreview) {
-        <img [src]="imagePreview" class="image-preview" alt="New Preview">
+    @if (imagePreview()) {
+        <img [src]="imagePreview()" class="image-preview" alt="New Preview">
     }
 
     <!-- Opening Hours -->
@@ -110,7 +110,7 @@
             <input
                 type="time"
                 name="openingTime"
-                [(ngModel)]="restaurant.openingTime"
+                [(ngModel)]="restaurant().openingTime"
                 required>
         </div>
         <div class="time-group">
@@ -118,7 +118,7 @@
             <input
                 type="time"
                 name="closingTime"
-                [(ngModel)]="restaurant.closingTime"
+                [(ngModel)]="restaurant().closingTime"
                 required>
         </div>
     </div>
@@ -128,7 +128,7 @@
     <input
         type="number"
         name="deliveryCharge"
-        [(ngModel)]="restaurant.deliveryCharge"
+        [(ngModel)]="restaurant().deliveryCharge"
         min="0"
         max="1000">
 
@@ -137,16 +137,16 @@
     <input
         type="number"
         name="minimumOrder"
-        [(ngModel)]="restaurant.minimumOrder"
+        [(ngModel)]="restaurant().minimumOrder"
         min="0"
         max="10000">
 
     <button
         class="save-btn"
         type="submit"
-        [disabled]="restaurantForm.invalid || isUploading">
+        [disabled]="restaurantForm.invalid || isUploading()">
 
-        @if (isUploading) {
+        @if (isUploading()) {
             Uploading...
         }
         @else {

@@ -1,8 +1,16 @@
 import { Injectable } from '@angular/core';
 import { OrderModel, CreateOrderDto, OrderActionResponse } from '../models/order.model';
-import { HttpClient } from '@angular/common/http';
+import { PagedResult } from '../models/paged-result.model';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+
+export interface OrderSummary {
+  total: number;
+  pending: number;
+  delivered: number;
+  revenue: number;
+}
 
 @Injectable({
   providedIn: 'root'
@@ -43,6 +51,38 @@ export class OrderService {
 
     return this.http.get<OrderModel[]>(this.apiUrl);
 
+  }
+
+  // Get paged orders (Admin only).
+  getPagedOrdersApi(
+    page = 1,
+    pageSize = 20,
+    sortBy?: string,
+    sortDesc = true,
+    search?: string,
+    status?: string
+  ): Observable<PagedResult<OrderModel>> {
+    const safePage = Math.max(1, page);
+    const safePageSize = Math.min(100, Math.max(1, pageSize));
+    let params = new HttpParams()
+      .set('page', safePage)
+      .set('pageSize', safePageSize)
+      .set('sortDesc', sortDesc);
+    if (sortBy) {
+      params = params.set('sortBy', sortBy);
+    }
+    if (search && search.trim()) {
+      params = params.set('search', search.trim());
+    }
+    if (status && status.toLowerCase() !== 'all') {
+      params = params.set('status', status);
+    }
+    return this.http.get<PagedResult<OrderModel>>(`${this.apiUrl}/paged`, { params });
+  }
+
+  // Get aggregate order counts and volume (Admin only).
+  getOrderSummary(): Observable<OrderSummary> {
+    return this.http.get<OrderSummary>(`${this.apiUrl}/summary`);
   }
 
   // Get orders for the Owner's own restaurants.

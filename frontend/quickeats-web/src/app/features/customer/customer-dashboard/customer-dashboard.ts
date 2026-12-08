@@ -1,4 +1,4 @@
-﻿import { Component, signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 
 import { CommonModule } from '@angular/common';
 
@@ -11,6 +11,7 @@ import { WishlistService } from '../../../core/services/wishlist.service';
 import { SavedAddressService } from '../../../core/services/saved-address.service';
 import { CouponService } from '../../../core/services/coupon.service';
 import { NotificationService } from '../../../core/services/notification.service';
+import { AuthService } from '../../../core/services/auth.service';
 
 @Component({
 
@@ -49,7 +50,8 @@ export class CustomerDashboardComponent {
     private wishlistService: WishlistService,
     private savedAddressService: SavedAddressService,
     private couponService: CouponService,
-    private notificationService: NotificationService
+    private notificationService: NotificationService,
+    private authService: AuthService
   ) {
     const storedName = localStorage.getItem('name');
     if (storedName) {
@@ -151,15 +153,8 @@ export class CustomerDashboardComponent {
   }
 
   logout(): void {
-    localStorage.removeItem('token');
-    localStorage.removeItem('userId');
-    localStorage.removeItem('name');
-    localStorage.removeItem('email');
-    localStorage.removeItem('role');
-    localStorage.removeItem('profileImageUrl');
-
+    this.authService.logout();
     this.toastr.success('Logged out successfully');
-
     this.router.navigate(['/']);
   }
 

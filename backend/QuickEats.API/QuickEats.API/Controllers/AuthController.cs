@@ -1,6 +1,6 @@
-using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.AspNetCore.RateLimiting;
 using QuickEats.API.DTos.Auth;
 using QuickEats.API.Services.Interfaces;
 
@@ -16,15 +16,14 @@ namespace QuickEats.API.Controllers
     {
         private readonly IUserService _userService;
 
-        private static readonly string[] AllowedRoles = { "Customer", "Owner", "DeliveryPartner", "Delivery Partner" };
-
         public AuthController(IUserService userService)
         {
             _userService = userService;
         }
 
         /// <summary>
-        /// Registers a new Customer, Owner, or Delivery Partner account.
+        /// Registers a new Customer or Owner (pending Admin approval) account.
+        /// Public registration cannot create DeliveryPartner or Admin accounts.
         /// </summary>
         /// <remarks>
         /// Passwords are stored as BCrypt hashes.
@@ -32,23 +31,41 @@ namespace QuickEats.API.Controllers
         /// <param name="request">Registration details (name, email, phone, password, role).</param>
         /// <returns>A confirmation message.</returns>
         /// <response code="200">Account created successfully.</response>
-        /// <response code="400">Validation failed (invalid email, short password, etc.).</response>
+        /// <response code="400">Validation failed or restricted role requested.</response>
+        [AllowAnonymous]
+        [EnableRateLimiting("auth")]
         [HttpPost("register")]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> Register(RegisterRequestDto request)
         {
-            if (!AllowedRoles.Contains(request.Role, StringComparer.OrdinalIgnoreCase))
+            var requestedRole = string.IsNullOrWhiteSpace(request.Role)
+                ? "Customer"
+                : request.Role.Trim();
+
+            if (string.Equals(requestedRole, "Customer", StringComparison.OrdinalIgnoreCase))
             {
                 request.Role = "Customer";
             }
-            else if (string.Equals(request.Role, "Delivery Partner", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(requestedRole, "Owner", StringComparison.OrdinalIgnoreCase))
             {
-                request.Role = "DeliveryPartner";
+                request.Role = "Owner";
+            }
+            else
+            {
+                return BadRequest(new { message = "Public registration is allowed only for Customer or Owner accounts." });
             }
 
             await _userService.RegisterAsync(request);
-            return Ok(new { message = "User registered successfully." });
+
+            bool pendingApproval = string.Equals(request.Role, "Owner", StringComparison.Ordinal);
+            return Ok(new
+            {
+                message = pendingApproval
+                    ? "Owner account registered and is pending Admin approval."
+                    : "User registered successfully.",
+                pendingApproval
+            });
         }
 
         /// <summary>
@@ -58,6 +75,8 @@ namespace QuickEats.API.Controllers
         /// <returns>The JWT token plus user id, name, email, role and profile image URL.</returns>
         /// <response code="200">Returns a <see cref="LoginResponseDto"/> with the JWT token.</response>
         /// <response code="401">Invalid email or password.</response>
+        [AllowAnonymous]
+        [EnableRateLimiting("auth")]
         [HttpPost("login")]
         [ProducesResponseType(typeof(LoginResponseDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status401Unauthorized)]

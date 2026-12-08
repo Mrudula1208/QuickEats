@@ -10,18 +10,6 @@
       <h1 class="rd-title">{{ greeting() }}, {{ riderName() }}</h1>
       <p class="rd-subtitle">Real-time delivery fulfillment dashboard and active route assignment.</p>
     </div>
-
-    <div class="rd-hero-right">
-      <div class="rd-status-control" [class.is-online]="isAvailable()" [class.is-offline]="!isAvailable()">
-        <div class="status-indicator">
-          <span class="dot"></span>
-          <span class="status-label">Duty Status: <strong>{{ isAvailable() ? 'Available' : 'Offline' }}</strong></span>
-        </div>
-        <button type="button" class="status-btn" (click)="toggleAvailability()">
-          {{ isAvailable() ? 'Go Offline' : 'Go Online' }}
-        </button>
-      </div>
-    </div>
   </div>
 
   <!-- Loading State -->

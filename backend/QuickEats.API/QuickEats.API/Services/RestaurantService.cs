@@ -1,4 +1,5 @@
-using Microsoft.AspNetCore.Http.HttpResults;
+using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
 using QuickEats.API.Common;
 using QuickEats.API.DTos.Restaurant;
 using QuickEats.API.Exceptions;
@@ -6,7 +7,6 @@ using QuickEats.API.Models;
 using QuickEats.API.Repositories;
 using QuickEats.API.Repositories.Interfaces;
 using QuickEats.API.Services.Interfaces;
-using System.Numerics;
 
 namespace QuickEats.API.Services
 {
@@ -14,11 +14,22 @@ namespace QuickEats.API.Services
     {
         private readonly IRestaurantRepository _restaurantRepository;
         private readonly IReviewService _reviewService;
+        private readonly Func<TimeOnly>? _currentTimeProvider;
 
+        [ActivatorUtilitiesConstructor]
         public RestaurantService(IRestaurantRepository restaurantRepository, IReviewService reviewService)
+            : this(restaurantRepository, reviewService, null)
+        {
+        }
+
+        internal RestaurantService(
+            IRestaurantRepository restaurantRepository,
+            IReviewService reviewService,
+            Func<TimeOnly>? currentTimeProvider)
         {
             _restaurantRepository = restaurantRepository;
             _reviewService = reviewService;
+            _currentTimeProvider = currentTimeProvider;
         }
 
         private static string GetImageUrl(string imageUrl)
@@ -30,30 +41,83 @@ namespace QuickEats.API.Services
             return $"/uploads/restaurants/{imageUrl}";
         }
 
-        private static TimeOnly GetCurrentLocalTime()
+        public static TimeOnly GetIstTimeFromUtc(DateTime utcDateTime)
         {
+            var normalizedUtc = utcDateTime.Kind switch
+            {
+                DateTimeKind.Utc => utcDateTime,
+                DateTimeKind.Local => utcDateTime.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(utcDateTime, DateTimeKind.Utc)
+            };
+
             try
             {
                 var tz = TimeZoneInfo.FindSystemTimeZoneById(
                     OperatingSystem.IsWindows() ? "India Standard Time" : "Asia/Kolkata");
-                return TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz));
+                return TimeOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(normalizedUtc, tz));
             }
             catch
             {
-                return TimeOnly.FromDateTime(DateTime.UtcNow.AddHours(5.5));
+                return TimeOnly.FromDateTime(normalizedUtc.AddHours(5.5));
             }
         }
 
+        internal static TimeOnly GetCurrentLocalTime()
+        {
+            return GetIstTimeFromUtc(DateTime.UtcNow);
+        }
+
+        private static bool TryParseOperatingTime(string? value, out TimeOnly parsed)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                parsed = default;
+                return false;
+            }
+
+            return TimeOnly.TryParseExact(
+                value.Trim(),
+                new[] { "HH:mm", "H:mm" },
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out parsed);
+        }
+
+        internal static (string OpeningTime, string ClosingTime) ValidateAndFormatOperatingHours(string? openingTime, string? closingTime)
+        {
+            if (!TryParseOperatingTime(openingTime, out var open))
+            {
+                throw new BadRequestException("Invalid opening time format. Use 24-hour HH:mm format (e.g. 09:00).");
+            }
+
+            if (!TryParseOperatingTime(closingTime, out var close))
+            {
+                throw new BadRequestException("Invalid closing time format. Use 24-hour HH:mm format (e.g. 22:00).");
+            }
+
+            if (open == close)
+            {
+                throw new BadRequestException("Opening time and closing time cannot be the same.");
+            }
+
+            return (
+                open.ToString("HH:mm", CultureInfo.InvariantCulture),
+                close.ToString("HH:mm", CultureInfo.InvariantCulture));
+        }
+
         // Check if current time falls within opening and closing hours.
-        private static bool ComputeIsOpenNow(string openingTime, string closingTime, bool isActive)
+        public static bool ComputeIsOpenNow(string? openingTime, string? closingTime, bool isActive, TimeOnly? currentTime = null)
         {
             if (!isActive)
                 return false;
 
-            if (TimeOnly.TryParse(openingTime, out var open) &&
-                TimeOnly.TryParse(closingTime, out var close))
+            if (TryParseOperatingTime(openingTime, out var open) &&
+                TryParseOperatingTime(closingTime, out var close))
             {
-                var now = GetCurrentLocalTime();
+                if (open == close)
+                    return false;
+
+                var now = currentTime ?? GetCurrentLocalTime();
 
                 // Normal hours: e.g. 09:00 to 22:00
                 if (open < close)
@@ -61,53 +125,28 @@ namespace QuickEats.API.Services
                     return now >= open && now <= close;
                 }
                 // Overnight hours: e.g. 22:00 to 06:00
-                else
-                {
-                    return now >= open || now <= close;
-                }
+                return now >= open || now <= close;
             }
 
-            // If times are invalid, fall back to just checking IsActive.
-            return isActive;
+            return false;
         }
 
         public async Task<IEnumerable<RestaurantResponseDto>> GetAllAsync()
         {
             var restaurants = await _restaurantRepository.GetAllAsync();
-            var response = new List<RestaurantResponseDto>();
-
-            foreach (var restaurant in restaurants)
-            {
-                var rating = await _reviewService.GetAverageRatingAsync(restaurant.Id);
-                response.Add(MapToDto(restaurant, rating, null));
-            }
-            return response;
+            return await MapWithBatchRatingsAsync(restaurants);
         }
 
         public async Task<IEnumerable<RestaurantResponseDto>> GetFeaturedAsync(int count)
         {
             var restaurants = await _restaurantRepository.GetFeaturedAsync(count);
-            var response = new List<RestaurantResponseDto>();
-
-            foreach (var restaurant in restaurants)
-            {
-                var rating = await _reviewService.GetAverageRatingAsync(restaurant.Id);
-                response.Add(MapToDto(restaurant, rating, null));
-            }
-            return response;
+            return await MapWithBatchRatingsAsync(restaurants);
         }
 
         public async Task<IEnumerable<RestaurantResponseDto>> GetRecommendedAsync(int? customerId, int count)
         {
             var restaurants = await _restaurantRepository.GetRecommendedAsync(customerId, count);
-            var response = new List<RestaurantResponseDto>();
-
-            foreach (var restaurant in restaurants)
-            {
-                var rating = await _reviewService.GetAverageRatingAsync(restaurant.Id);
-                response.Add(MapToDto(restaurant, rating, null));
-            }
-            return response;
+            return await MapWithBatchRatingsAsync(restaurants);
         }
 
         public async Task<IEnumerable<RestaurantResponseDto>> GetNearbyAsync(double latitude, double longitude, double radiusKm, int count)
@@ -139,25 +178,20 @@ namespace QuickEats.API.Services
                 .Take(count)
                 .ToList();
 
-            var response = new List<RestaurantResponseDto>();
-            foreach (var (restaurant, distance) in ordered)
+            var restaurantIds = ordered.Select(n => n.Restaurant.Id).ToList();
+            var ratingsMap = await _reviewService.GetAverageRatingsAsync(restaurantIds);
+
+            return ordered.Select(n =>
             {
-                var rating = await _reviewService.GetAverageRatingAsync(restaurant.Id);
-                response.Add(MapToDto(restaurant, rating, distance));
-            }
-            return response;
+                var rating = ratingsMap.TryGetValue(n.Restaurant.Id, out var avg) ? avg : (double?)null;
+                return MapToDto(n.Restaurant, rating, n.DistanceKm);
+            }).ToList();
         }
 
         public async Task<PagedResult<RestaurantResponseDto>> GetPagedAsync(int page, int pageSize, string? sortBy, bool sortDesc)
         {
             var pagedResult = await _restaurantRepository.GetPagedAsync(page, pageSize, sortBy, sortDesc);
-            var response = new List<RestaurantResponseDto>();
-
-            foreach (var restaurant in pagedResult.Items)
-            {
-                var rating = await _reviewService.GetAverageRatingAsync(restaurant.Id);
-                response.Add(MapToDto(restaurant, rating, null));
-            }
+            var response = await MapWithBatchRatingsAsync(pagedResult.Items);
 
             return new PagedResult<RestaurantResponseDto>
             {
@@ -166,6 +200,19 @@ namespace QuickEats.API.Services
                 Page = pagedResult.Page,
                 PageSize = pagedResult.PageSize
             };
+        }
+
+        private async Task<List<RestaurantResponseDto>> MapWithBatchRatingsAsync(IEnumerable<Restaurant> restaurants)
+        {
+            var restaurantList = restaurants.ToList();
+            var restaurantIds = restaurantList.Select(r => r.Id).ToList();
+            var ratingsMap = await _reviewService.GetAverageRatingsAsync(restaurantIds);
+
+            return restaurantList.Select(restaurant =>
+            {
+                var rating = ratingsMap.TryGetValue(restaurant.Id, out var avg) ? avg : (double?)null;
+                return MapToDto(restaurant, rating, null);
+            }).ToList();
         }
 
         public async Task<RestaurantResponseDto?> GetByIdAsync(int id)
@@ -187,13 +234,12 @@ namespace QuickEats.API.Services
         public async Task<IEnumerable<RestaurantResponseDto>> GetByOwnerIdAsync(int ownerId)
         {
             var restaurants = await _restaurantRepository.GetByOwnerIdAsync(ownerId);
-            var response = new List<RestaurantResponseDto>();
+            return await MapWithBatchRatingsAsync(restaurants);
+        }
 
-            foreach (var restaurant in restaurants)
-            {
-                response.Add(MapToDto(restaurant, null, null));
-            }
-            return response;
+        public async Task<bool> IsOwnerAsync(int restaurantId, int ownerId)
+        {
+            return await _restaurantRepository.IsOwnerAsync(restaurantId, ownerId);
         }
 
         public async Task CreateAsync(CreateRestaurantDto dto, int ownerId)
@@ -203,6 +249,7 @@ namespace QuickEats.API.Services
             if (string.IsNullOrWhiteSpace(dto.Address))
                 throw new BadRequestException("Restaurant address is required");
             ValidateCoordinates(dto.Latitude, dto.Longitude);
+            var (openingTime, closingTime) = ValidateAndFormatOperatingHours(dto.OpeningTime, dto.ClosingTime);
 
             var restaurant = new Restaurant
             {
@@ -213,8 +260,8 @@ namespace QuickEats.API.Services
                 OwnerId = ownerId,
                 ImageUrl = dto.ImageUrl,
                 IsActive = true,
-                OpeningTime = dto.OpeningTime,
-                ClosingTime = dto.ClosingTime,
+                OpeningTime = openingTime,
+                ClosingTime = closingTime,
                 DeliveryCharge = dto.DeliveryCharge,
                 MinimumOrder = dto.MinimumOrder,
                 Latitude = dto.Latitude,
@@ -233,14 +280,15 @@ namespace QuickEats.API.Services
             if (restaurant == null)
                 throw new NotFoundException("Restaurant not found");
             ValidateCoordinates(dto.Latitude, dto.Longitude);
+            var (openingTime, closingTime) = ValidateAndFormatOperatingHours(dto.OpeningTime, dto.ClosingTime);
 
             restaurant.Name = dto.Name;
             restaurant.Description = dto.Description;
             restaurant.Address = dto.Address;
             restaurant.PhoneNumber = dto.PhoneNumber;
             restaurant.ImageUrl = dto.ImageUrl;
-            restaurant.OpeningTime = dto.OpeningTime;
-            restaurant.ClosingTime = dto.ClosingTime;
+            restaurant.OpeningTime = openingTime;
+            restaurant.ClosingTime = closingTime;
             restaurant.DeliveryCharge = dto.DeliveryCharge;
             restaurant.MinimumOrder = dto.MinimumOrder;
             restaurant.Latitude = dto.Latitude;
@@ -272,7 +320,7 @@ namespace QuickEats.API.Services
         }
 
         // Maps a Restaurant entity to RestaurantResponseDto.
-        private static RestaurantResponseDto MapToDto(Restaurant restaurant, double? rating, double? distanceKm, int reviewCount = 0)
+        private RestaurantResponseDto MapToDto(Restaurant restaurant, double? rating, double? distanceKm, int reviewCount = 0)
         {
             return new RestaurantResponseDto
             {
@@ -292,7 +340,8 @@ namespace QuickEats.API.Services
                 IsOpenNow = ComputeIsOpenNow(
                     restaurant.OpeningTime,
                     restaurant.ClosingTime,
-                    restaurant.IsActive),
+                    restaurant.IsActive,
+                    _currentTimeProvider?.Invoke()),
                 CreatedAt = restaurant.CreatedAt,
                 Rating = rating.HasValue ? Math.Round(rating.Value, 1) : 0,
                 ReviewCount = reviewCount,

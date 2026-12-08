@@ -5,7 +5,7 @@
   <div class="page-header">
     <div class="header-left">
       <h1>Payment Transactions</h1>
-      <p class="subtitle">Real-time ledger of orders, transaction amounts, payment methods, and settlement statuses</p>
+      <p class="subtitle">Ledger &amp; manual reconciliation only — status updates here do not verify a payment through a payment gateway</p>
     </div>
     <div class="header-actions">
       <button class="btn-refresh" (click)="retry()" [disabled]="isLoading()" title="Refresh Payments">
@@ -15,8 +15,145 @@
     </div>
   </div>
 
+  <!-- Financial Metrics Cards -->
+  <div class="stats-grid">
+    <!-- Total Volume Card -->
+    <div class="stat-card volume-card">
+      <div class="stat-header">
+        <span class="stat-title">Gross Revenue Collected</span>
+        <span class="material-icons stat-icon">account_balance_wallet</span>
+      </div>
+      <div class="stat-body">
+        <span class="stat-value">₹{{ totalAmount().toLocaleString('en-IN') }}</span>
+        <span class="stat-trend">{{ summaryTotalTransactions() }} total transactions processed</span>
+      </div>
+    </div>
+
+    <!-- Successful Transactions -->
+    <div class="stat-card success-card">
+      <div class="stat-header">
+        <span class="stat-title">Settled Payments</span>
+        <span class="material-icons stat-icon">check_circle</span>
+      </div>
+      <div class="stat-body">
+        <span class="stat-value">{{ successfulCount() }}</span>
+        <span class="stat-trend">Successfully captured</span>
+      </div>
+    </div>
+
+    <!-- Pending Payments -->
+    <div class="stat-card pending-card">
+      <div class="stat-header">
+        <span class="stat-title">Pending Payments</span>
+        <span class="material-icons stat-icon">pending</span>
+      </div>
+      <div class="stat-body">
+        <span class="stat-value">{{ pendingCount() }}</span>
+        <span class="stat-trend">COD / Awaiting confirmation</span>
+      </div>
+    </div>
+
+    <!-- Failed / Refunded -->
+    <div class="stat-card failed-card">
+      <div class="stat-header">
+        <span class="stat-title">Failed / Refunded</span>
+        <span class="material-icons stat-icon">cancel</span>
+      </div>
+      <div class="stat-body">
+        <span class="stat-value">{{ failedCount() }}</span>
+        <span class="stat-trend">Declined or returned</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filters & Search Toolbar -->
+  <div class="toolbar-card">
+    <div class="search-box">
+      <span class="material-icons search-icon">search</span>
+      <input
+        type="text"
+        placeholder="Search by Payment #, Order #, or payment method..."
+        [ngModel]="searchQuery"
+        (ngModelChange)="onSearchChange($event)"
+      />
+      @if (searchQuery) {
+        <button class="clear-search" (click)="onSearchChange('')">
+          <span class="material-icons">close</span>
+        </button>
+      }
+    </div>
+
+    <div class="filters-row">
+      <!-- Status Filter Pills -->
+      <div class="filter-pills">
+        <button
+          class="pill"
+          [class.active]="selectedStatus === 'All'"
+          (click)="onStatusFilterChange('All')"
+        >
+          All Statuses
+        </button>
+        <button
+          class="pill"
+          [class.active]="selectedStatus === 'Success'"
+          (click)="onStatusFilterChange('Success')"
+        >
+          Success
+        </button>
+        <button
+          class="pill"
+          [class.active]="selectedStatus === 'Pending'"
+          (click)="onStatusFilterChange('Pending')"
+        >
+          Pending
+        </button>
+        <button
+          class="pill"
+          [class.active]="selectedStatus === 'Failed'"
+          (click)="onStatusFilterChange('Failed')"
+        >
+          Failed
+        </button>
+        <button
+          class="pill"
+          [class.active]="selectedStatus === 'Refund Pending'"
+          (click)="onStatusFilterChange('Refund Pending')"
+        >
+          Refund Pending
+        </button>
+        <button
+          class="pill"
+          [class.active]="selectedStatus === 'Refunded'"
+          (click)="onStatusFilterChange('Refunded')"
+        >
+          Refunded
+        </button>
+      </div>
+
+      <!-- Method Select -->
+      <div class="select-wrapper">
+        <select [ngModel]="selectedMethod" (ngModelChange)="onMethodFilterChange($event)">
+          <option value="All">All Methods</option>
+          <option value="UPI">UPI</option>
+          <option value="Cash On Delivery">Cash On Delivery</option>
+          <option value="Card">Credit/Debit Card</option>
+        </select>
+      </div>
+
+      <!-- Sort Select -->
+      <div class="select-wrapper">
+        <select [ngModel]="sortBy" (ngModelChange)="onSortChange($event)">
+          <option value="newest">Newest First</option>
+          <option value="oldest">Oldest First</option>
+          <option value="highest">Highest Amount</option>
+          <option value="lowest">Lowest Amount</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
   <!-- Loading State -->
-  @if (isLoading() && payments().length === 0) {
+  @if (isLoading()) {
     <div class="adm-loading-box">
       <span class="material-icons spinning">progress_activity</span>
       <p>Loading transactions ledger from database...</p>
@@ -24,7 +161,7 @@
   }
 
   <!-- Error State -->
-  @else if (loadError() && payments().length === 0) {
+  @else if (loadError()) {
     <div class="adm-error-box">
       <span class="material-icons">error_outline</span>
       <h3>Failed to Load Payments</h3>
@@ -33,165 +170,37 @@
     </div>
   }
 
+  <!-- Empty State -->
+  @else if (payments().length === 0) {
+    <div class="empty-state">
+      <span class="material-icons empty-icon">receipt_long</span>
+      <h3>No Transactions Found</h3>
+      <p>No payment records match your active search filters.</p>
+      @if (searchQuery || selectedStatus !== 'All' || selectedMethod !== 'All') {
+        <button class="btn-clear-filters" (click)="resetFilters()">
+          Reset Filters
+        </button>
+      }
+    </div>
+  }
+
+  <!-- Payments Ledger Table -->
   @else {
-    <!-- Financial Metrics Cards -->
-    <div class="stats-grid">
-      <!-- Total Volume Card -->
-      <div class="stat-card volume-card">
-        <div class="stat-header">
-          <span class="stat-title">Gross Revenue Collected</span>
-          <span class="material-icons stat-icon">account_balance_wallet</span>
-        </div>
-        <div class="stat-body">
-          <span class="stat-value">₹{{ totalAmount().toLocaleString('en-IN') }}</span>
-          <span class="stat-trend">{{ payments().length }} total transactions processed</span>
-        </div>
-      </div>
-
-      <!-- Successful Transactions -->
-      <div class="stat-card success-card">
-        <div class="stat-header">
-          <span class="stat-title">Settled Payments</span>
-          <span class="material-icons stat-icon">check_circle</span>
-        </div>
-        <div class="stat-body">
-          <span class="stat-value">{{ successfulCount() }}</span>
-          <span class="stat-trend">Successfully captured</span>
-        </div>
-      </div>
-
-      <!-- Pending Payments -->
-      <div class="stat-card pending-card">
-        <div class="stat-header">
-          <span class="stat-title">Pending Payments</span>
-          <span class="material-icons stat-icon">pending</span>
-        </div>
-        <div class="stat-body">
-          <span class="stat-value">{{ pendingCount() }}</span>
-          <span class="stat-trend">COD / Awaiting confirmation</span>
-        </div>
-      </div>
-
-      <!-- Failed / Refunded -->
-      <div class="stat-card failed-card">
-        <div class="stat-header">
-          <span class="stat-title">Failed / Refunded</span>
-          <span class="material-icons stat-icon">cancel</span>
-        </div>
-        <div class="stat-body">
-          <span class="stat-value">{{ failedCount() }}</span>
-          <span class="stat-trend">Declined or returned</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Filters & Search Toolbar -->
-    <div class="toolbar-card">
-      <div class="search-box">
-        <span class="material-icons search-icon">search</span>
-        <input
-          type="text"
-          placeholder="Search by Payment #, Order #, or payment method..."
-          [(ngModel)]="searchQuery"
-          (ngModelChange)="applyFilters()"
-        />
-        @if (searchQuery) {
-          <button class="clear-search" (click)="searchQuery = ''; applyFilters()">
-            <span class="material-icons">close</span>
-          </button>
-        }
-      </div>
-
-      <div class="filters-row">
-        <!-- Status Filter Pills -->
-        <div class="filter-pills">
-          <button
-            class="pill"
-            [class.active]="selectedStatus === 'All'"
-            (click)="selectedStatus = 'All'; applyFilters()"
-          >
-            All Statuses
-          </button>
-          <button
-            class="pill"
-            [class.active]="selectedStatus === 'Success'"
-            (click)="selectedStatus = 'Success'; applyFilters()"
-          >
-            Success
-          </button>
-          <button
-            class="pill"
-            [class.active]="selectedStatus === 'Pending'"
-            (click)="selectedStatus = 'Pending'; applyFilters()"
-          >
-            Pending
-          </button>
-          <button
-            class="pill"
-            [class.active]="selectedStatus === 'Failed'"
-            (click)="selectedStatus = 'Failed'; applyFilters()"
-          >
-            Failed
-          </button>
-          <button
-            class="pill"
-            [class.active]="selectedStatus === 'Refunded'"
-            (click)="selectedStatus = 'Refunded'; applyFilters()"
-          >
-            Refunded
-          </button>
-        </div>
-
-        <!-- Method Select -->
-        <div class="select-wrapper">
-          <select [(ngModel)]="selectedMethod" (ngModelChange)="applyFilters()">
-            <option value="All">All Methods</option>
-            <option value="Razorpay">Razorpay / UPI</option>
-            <option value="Cash On Delivery">Cash On Delivery</option>
-            <option value="Card">Credit/Debit Card</option>
-          </select>
-        </div>
-
-        <!-- Sort Select -->
-        <div class="select-wrapper">
-          <select [(ngModel)]="sortBy" (ngModelChange)="applyFilters()">
-            <option value="newest">Newest First</option>
-            <option value="oldest">Oldest First</option>
-            <option value="highest">Highest Amount</option>
-            <option value="lowest">Lowest Amount</option>
-          </select>
-        </div>
-      </div>
-    </div>
-
-    <!-- Payments Ledger Table / Cards -->
-    @if (filteredPayments().length === 0) {
-      <div class="empty-state">
-        <span class="material-icons empty-icon">receipt_long</span>
-        <h3>No Transactions Found</h3>
-        <p>No payment records match your active search filters.</p>
-        @if (searchQuery || selectedStatus !== 'All' || selectedMethod !== 'All') {
-          <button class="btn-clear-filters" (click)="searchQuery = ''; selectedStatus = 'All'; selectedMethod = 'All'; applyFilters()">
-            Reset Filters
-          </button>
-        }
-      </div>
-    } @else {
-      <div class="table-container">
-        <table class="payments-table">
-          <thead>
-            <tr>
-              <th>Payment ID</th>
-              <th>Order ID</th>
-              <th>Amount</th>
-              <th>Payment Method</th>
-              <th>Status</th>
-              <th>Date & Time</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (payment of filteredPayments(); track payment.id) {
+    <div class="table-container">
+      <table class="payments-table">
+        <thead>
+          <tr>
+            <th>Payment ID</th>
+            <th>Order ID</th>
+            <th>Amount</th>
+            <th>Payment Method</th>
+            <th>Status</th>
+            <th>Date & Time</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (payment of payments(); track payment.id) {
               <tr>
                 <!-- Payment ID -->
                 <td class="payment-id-cell">
@@ -218,23 +227,51 @@
                   </div>
                 </td>
 
-                <!-- Status Selector -->
+                <!-- Status Selector (Manual Reconciliation Only) -->
                 <td>
                   <div class="status-cell">
-                    <select
-                      [(ngModel)]="payment.paymentStatus"
-                      (change)="updatePaymentStatus(payment.id, payment.paymentStatus)"
-                      class="status-select"
-                      [class.status-success]="payment.paymentStatus === 'Success' || payment.paymentStatus === 'Completed'"
-                      [class.status-pending]="payment.paymentStatus === 'Pending'"
-                      [class.status-failed]="payment.paymentStatus === 'Failed'"
-                      [class.status-refunded]="payment.paymentStatus === 'Refunded'"
-                    >
-                      <option value="Success">Success</option>
-                      <option value="Pending">Pending</option>
-                      <option value="Failed">Failed</option>
-                      <option value="Refunded">Refunded</option>
-                    </select>
+                    @if (payment.paymentStatus === 'Pending') {
+                      <select
+                        [ngModel]="payment.paymentStatus"
+                        (ngModelChange)="onStatusChange(payment, $event)"
+                        class="status-select status-pending"
+                        title="Manual reconciliation only (not gateway-verified)"
+                      >
+                        <option value="Pending">Pending</option>
+                        <option value="Success">Success (Manual Reconciliation)</option>
+                        <option value="Failed">Failed</option>
+                      </select>
+                    } @else if (payment.paymentStatus === 'Refund Pending') {
+                      <select
+                        [ngModel]="payment.paymentStatus"
+                        (ngModelChange)="onStatusChange(payment, $event)"
+                        class="status-select status-pending"
+                        title="Manual refund reconciliation only (not gateway-verified)"
+                      >
+                        <option value="Refund Pending">Refund Pending</option>
+                        <option value="Refunded">Refunded (Manual Reconciliation)</option>
+                      </select>
+                    } @else if (payment.paymentStatus === 'Success') {
+                      <select
+                        [ngModel]="payment.paymentStatus"
+                        (ngModelChange)="onStatusChange(payment, $event)"
+                        class="status-select status-success"
+                        title="Manual reconciliation only"
+                      >
+                        <option value="Success">Success</option>
+                        <option value="Refunded">Refunded (Cancelled Orders Only)</option>
+                      </select>
+                    } @else {
+                      <select
+                        [ngModel]="payment.paymentStatus"
+                        disabled
+                        class="status-select"
+                        [class.status-failed]="payment.paymentStatus === 'Failed'"
+                        [class.status-refunded]="payment.paymentStatus === 'Refunded'"
+                      >
+                        <option [value]="payment.paymentStatus">{{ payment.paymentStatus }}</option>
+                      </select>
+                    }
                   </div>
                 </td>
 
@@ -251,10 +288,31 @@
                   </button>
                 </td>
               </tr>
-            }
-          </tbody>
-        </table>
+          }
+        </tbody>
+      </table>
+
+      <div class="table-pagination-footer">
+        <span class="pagination-info">
+          Showing <strong>{{ startRecord() }}–{{ endRecord() }}</strong> of <strong>{{ totalCount() }}</strong> payments
+        </span>
+        <div class="pagination-actions">
+          <select class="pagination-size-select" [ngModel]="pageSize()" (ngModelChange)="onPageSizeChange($event)" aria-label="Payments per page">
+            <option [ngValue]="10">10 / page</option>
+            <option [ngValue]="20">20 / page</option>
+            <option [ngValue]="50">50 / page</option>
+          </select>
+          <button class="btn-pagination btn-show-all" [disabled]="currentPage() <= 1 || isLoading()" (click)="goToPage(currentPage() - 1)">
+            <span class="material-icons">chevron_left</span>
+            Previous
+          </button>
+          <span class="pagination-page-label">Page {{ currentPage() }} of {{ totalPages() }}</span>
+          <button class="btn-pagination btn-show-more" [disabled]="currentPage() >= totalPages() || isLoading()" (click)="goToPage(currentPage() + 1)">
+            Next
+            <span class="material-icons">chevron_right</span>
+          </button>
+        </div>
       </div>
-    }
+    </div>
   }
 </div>

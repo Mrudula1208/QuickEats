@@ -38,7 +38,7 @@
         @if (filteredFaqs().length === 0) {
           <div class="no-faqs">
             <span class="material-icons">help_outline</span>
-            <p>No matching questions found. Try a different search or submit a support request.</p>
+            <p>No matching questions found. Try a different search or reach out via our support options below.</p>
           </div>
         } @else {
           @for (item of filteredFaqs(); track item.question) {
@@ -58,62 +58,25 @@
       </div>
     </div>
 
-    <!-- Contact Form Section -->
+    <!-- Support Guidance Section -->
     <div class="contact-section">
-      <h2>Submit a Support Request</h2>
-      <p class="contact-subtitle">Can't find what you need? Send us a message and our support team will get in touch.</p>
-      
-      <form (ngSubmit)="submitTicket()" #supportForm="ngForm" class="support-form">
-        <div class="form-group">
-          <label for="name">Your Name *</label>
-          <input type="text" id="name" name="name" [(ngModel)]="contactForm.name" required #name="ngModel" placeholder="e.g. Aarav Sharma">
-          @if (name.invalid && name.touched) {
-            <span class="form-error">Name is required</span>
-          }
-        </div>
+      <h2>Customer Support</h2>
+      <p class="contact-subtitle">
+        Online support ticket submission is currently unavailable in this app. Review the FAQs or check your account pages below for order and payment updates.
+      </p>
 
+      <div class="support-form">
         <div class="form-group">
-          <label for="email">Email Address *</label>
-          <input type="email" id="email" name="email" [(ngModel)]="contactForm.email" required email #email="ngModel" placeholder="e.g. aarav.sharma@gmail.com">
-          @if (email.invalid && email.touched) {
-            <span class="form-error">Please enter a valid email address</span>
-          }
+          <label>Check Order & Payment Status</label>
+          <p>
+            View live order status, cancellations, and payment records directly in your account:
+          </p>
+          <div style="display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px;">
+            <a routerLink="/orders" class="cat-chip active" style="text-decoration: none;">My Orders</a>
+            <a routerLink="/payments" class="cat-chip" style="text-decoration: none;">Payment History</a>
+          </div>
         </div>
-
-        <div class="form-group">
-          <label for="subject">Topic *</label>
-          <select id="subject" name="subject" [(ngModel)]="contactForm.subject">
-            <option value="Order Help">Order & Delivery Issue</option>
-            <option value="Payment Issue">Payment / Billing Issue</option>
-            <option value="Refund Request">Refund / Cancellation Request</option>
-            <option value="Restaurant Feedback">Restaurant Quality Feedback</option>
-            <option value="General Inquiry">General Inquiry</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label for="orderId">Order ID <span class="optional">(Optional)</span></label>
-          <input type="text" id="orderId" name="orderId" [(ngModel)]="contactForm.orderId" placeholder="e.g. #1042">
-        </div>
-
-        <div class="form-group">
-          <label for="message">Message *</label>
-          <textarea id="message" name="message" rows="4" [(ngModel)]="contactForm.message" required #message="ngModel" placeholder="Describe the issue you are experiencing..."></textarea>
-          @if (message.invalid && message.touched) {
-            <span class="form-error">Message is required</span>
-          }
-        </div>
-
-        <button type="submit" class="submit-ticket-btn" [disabled]="supportForm.invalid || isSubmitting()">
-          @if (isSubmitting()) {
-            <span class="material-icons spinning">sync</span>
-            Submitting Ticket...
-          } @else {
-            <span class="material-icons">send</span>
-            Submit Request
-          }
-        </button>
-      </form>
+      </div>
     </div>
   </div>
 </div>

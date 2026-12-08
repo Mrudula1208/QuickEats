@@ -1,4 +1,5 @@
 using Moq;
+using QuickEats.API.DTos.Auth;
 using QuickEats.API.DTos.User;
 using QuickEats.API.Exceptions;
 using QuickEats.API.Models;
@@ -224,7 +225,7 @@ namespace QuickEats.API.Tests.Services
             {
                 Id = 30,
                 Name = "Profile Tester",
-                ProfileImageUrl = null
+                ProfileImageUrl = string.Empty
             };
 
             _userRepoMock.Setup(r => r.GetByIdAsync(30)).ReturnsAsync(user);
@@ -249,6 +250,160 @@ namespace QuickEats.API.Tests.Services
                 _userService.UpdateProfileImageUrlAsync(555, "https://images.unsplash.com/avatar.jpg"));
 
             _userRepoMock.Verify(r => r.SaveChangesAsync(), Times.Never);
+        }
+
+        [Fact]
+        public async Task UpdateProfileAsync_WhenUserExists_UpdatesNameAndPhoneAndSaves()
+        {
+            var user = new User
+            {
+                Id = 30,
+                Name = "Old Name",
+                PhoneNumber = "9000000000"
+            };
+            _userRepoMock.Setup(r => r.GetByIdAsync(30)).ReturnsAsync(user);
+
+            await _userService.UpdateProfileAsync(30, new UpdateProfileDto
+            {
+                Name = "  Updated Customer  ",
+                PhoneNumber = "9876543210"
+            });
+
+            Assert.Equal("Updated Customer", user.Name);
+            Assert.Equal("9876543210", user.PhoneNumber);
+            _userRepoMock.Verify(r => r.UpdateAsync(user), Times.Once);
+            _userRepoMock.Verify(r => r.SaveChangesAsync(), Times.Once);
+        }
+
+        [Fact]
+        public async Task UpdateProfileAsync_WhenUserDoesNotExist_ThrowsNotFoundException()
+        {
+            _userRepoMock.Setup(r => r.GetByIdAsync(404)).ReturnsAsync((User?)null);
+
+            await Assert.ThrowsAsync<NotFoundException>(() =>
+                _userService.UpdateProfileAsync(404, new UpdateProfileDto
+                {
+                    Name = "Customer",
+                    PhoneNumber = "9876543210"
+                }));
+        }
+
+        [Theory]
+        [InlineData("Admin")]
+        [InlineData("DeliveryPartner")]
+        [InlineData("Delivery Partner")]
+        [InlineData("SuperAdmin")]
+        public async Task RegisterAsync_WhenPrivilegedOrDisallowedRoleRequested_ThrowsBadRequestException(string requestedRole)
+        {
+            var ex = await Assert.ThrowsAsync<BadRequestException>(() =>
+                _userService.RegisterAsync(new RegisterRequestDto
+                {
+                    Name = "Test User",
+                    Email = "user@test.com",
+                    PhoneNumber = "9876543210",
+                    Password = "Password@123",
+                    Role = requestedRole
+                }));
+
+            Assert.Contains("Customer or Owner", ex.Message);
+            _userRepoMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task RegisterAsync_WhenOwnerRoleRequested_CreatesInactiveOwnerPendingApproval()
+        {
+            _userRepoMock.Setup(r => r.GetByEmailAsync("owner@test.com")).ReturnsAsync((User?)null);
+
+            await _userService.RegisterAsync(new RegisterRequestDto
+            {
+                Name = "New Owner",
+                Email = "owner@test.com",
+                PhoneNumber = "9876543210",
+                Password = "Password@123",
+                Role = "owner"
+            });
+
+            _userRepoMock.Verify(r => r.AddAsync(It.Is<User>(u =>
+                u.Role == "Owner" &&
+                u.IsActive == false
+            )), Times.Once);
+            _userRepoMock.Verify(r => r.SaveChangesAsync(), Times.Once);
+        }
+
+        [Theory]
+        [InlineData("Customer")]
+        [InlineData("")]
+        public async Task RegisterAsync_WhenCustomerOrEmptyRole_CreatesActiveCustomer(string roleInput)
+        {
+            _userRepoMock.Setup(r => r.GetByEmailAsync("cust@test.com")).ReturnsAsync((User?)null);
+
+            await _userService.RegisterAsync(new RegisterRequestDto
+            {
+                Name = "New Customer",
+                Email = "cust@test.com",
+                PhoneNumber = "9876543210",
+                Password = "Password@123",
+                Role = roleInput
+            });
+
+            _userRepoMock.Verify(r => r.AddAsync(It.Is<User>(u =>
+                u.Role == "Customer" &&
+                u.IsActive == true
+            )), Times.Once);
+            _userRepoMock.Verify(r => r.SaveChangesAsync(), Times.Once);
+        }
+
+        [Fact]
+        public async Task RegisterAsync_WhenEmailAlreadyExists_ThrowsBadRequestException()
+        {
+            _userRepoMock.Setup(r => r.GetByEmailAsync("dup@test.com"))
+                .ReturnsAsync(new User { Id = 1, Email = "dup@test.com" });
+
+            await Assert.ThrowsAsync<BadRequestException>(() =>
+                _userService.RegisterAsync(new RegisterRequestDto
+                {
+                    Name = "Duplicate User",
+                    Email = "dup@test.com",
+                    PhoneNumber = "9876543210",
+                    Password = "Password@123",
+                    Role = "Customer"
+                }));
+
+            _userRepoMock.Verify(r => r.AddAsync(It.IsAny<User>()), Times.Never);
+        }
+
+        [Fact]
+        public async Task LoginAsync_WhenCredentialsValidAndActive_ReturnsJwtAndUserDetailsWithoutPasswordHash()
+        {
+            var user = new User
+            {
+                Id = 15,
+                Name = "Asha Customer",
+                Email = "asha@test.com",
+                PasswordHash = QuickEats.API.Helpers.PasswordHasher.Hash("Secret@123"),
+                Role = "Customer",
+                ProfileImageUrl = "/uploads/profile/asha.png",
+                IsActive = true
+            };
+
+            _userRepoMock.Setup(r => r.GetByEmailAsync("asha@test.com")).ReturnsAsync(user);
+            _jwtServiceMock.Setup(j => j.GenerateToken(user)).Returns("signed.jwt.token");
+
+            var response = await _userService.LoginAsync(new LoginRequestDto
+            {
+                Email = "asha@test.com",
+                Password = "Secret@123"
+            });
+
+            Assert.NotNull(response);
+            Assert.Equal(15, response!.Id);
+            Assert.Equal("signed.jwt.token", response.Token);
+            Assert.Equal("Asha Customer", response.Name);
+            Assert.Equal("asha@test.com", response.Email);
+            Assert.Equal("Customer", response.Role);
+            Assert.Equal("/uploads/profile/asha.png", response.ProfileImageUrl);
+            Assert.Null(typeof(LoginResponseDto).GetProperty("PasswordHash"));
+            _jwtServiceMock.Verify(j => j.GenerateToken(user), Times.Once);
         }
     }
 }

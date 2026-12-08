@@ -22,7 +22,7 @@
 
 <!-- Cover Image -->
 <section class="cover-section">
-  <img class="cover-img" [src]="restaurant.imageUrl || 'assets/images/restaurants/dominos.jpg'" [alt]="restaurant.name">
+  <img class="cover-img" [src]="(restaurant.imageUrl | imageUrl) || 'assets/images/restaurants/dominos.jpg'" [alt]="restaurant.name">
   <div class="cover-overlay"></div>
   <div class="cover-content container">
     <a routerLink="/restaurants" class="back-link">
@@ -236,7 +236,7 @@
             @for (item of getPopularItems(); track item.id) {
               <div class="menu-item" [class.menu-item--unavailable]="!item.isAvailable">
                 <div class="menu-item-img">
-                  <img [src]="item.imageUrl || 'assets/images/menu/cheese-pizza.png'" [alt]="item.name" loading="lazy">
+                  <img [src]="(item.imageUrl | imageUrl) || 'assets/images/menu/cheese-pizza.png'" [alt]="item.name" loading="lazy">
                   @if (!item.isAvailable) {
                     <div class="sold-out-overlay">Sold Out</div>
                   }
@@ -309,7 +309,7 @@
               <div class="menu-item" [class.menu-item--unavailable]="!item.isAvailable">
                 <!-- Image -->
                 <div class="menu-item-img">
-                  <img [src]="item.imageUrl || 'assets/images/menu/cheese-pizza.png'" [alt]="item.name" loading="lazy">
+                  <img [src]="(item.imageUrl | imageUrl) || 'assets/images/menu/cheese-pizza.png'" [alt]="item.name" loading="lazy">
                   @if (!item.isAvailable) {
                     <div class="sold-out-overlay">Sold Out</div>
                   }

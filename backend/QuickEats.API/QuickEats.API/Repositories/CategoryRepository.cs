@@ -17,6 +17,7 @@ namespace QuickEats.API.Repositories
         public async Task<IEnumerable<Category>> GetAllAsync()
         {
             return await _context.Categories
+                .AsNoTracking()
                 .OrderBy(c => c.Name)
                 .ToListAsync();
         }

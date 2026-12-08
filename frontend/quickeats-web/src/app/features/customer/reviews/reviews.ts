@@ -6,11 +6,12 @@ import { ReviewService } from '../../../core/services/review.service';
 import { Review, EligibleReviewOrder, CreateReviewRequest, UpdateReviewRequest } from '../../../core/models/review.model';
 import { AuthService } from '../../../core/services/auth.service';
 import { ToastrService } from 'ngx-toastr';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 @Component({
   selector: 'app-reviews',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, ImageUrlPipe],
   templateUrl: './reviews.html',
   styleUrl: './reviews.scss'
 })

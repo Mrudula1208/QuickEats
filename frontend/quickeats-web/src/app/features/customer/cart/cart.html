@@ -6,7 +6,7 @@
       Continue Shopping
     </a>
     <h1 class="page-title">My Cart</h1>
-    <p class="page-subtitle" *ngIf="cartItems().length > 0">{{ cartItems().length }} {{ cartItems().length === 1 ? 'item' : 'items' }} from {{ restaurantName }}</p>
+    <p class="page-subtitle" *ngIf="cartItems().length > 0">{{ cartItems().length }} {{ cartItems().length === 1 ? 'item' : 'items' }} from {{ restaurantName() }}</p>
   </div>
 </section>
 
@@ -35,24 +35,24 @@
 
           <!-- Restaurant Banner -->
           <div class="restaurant-banner">
-            @if (isLoadingRestaurant) {
+            @if (isLoadingRestaurant()) {
               <div class="banner-skeleton">
                 <div class="skeleton skeleton-icon"></div>
                 <div class="skeleton skeleton-name"></div>
               </div>
             } @else {
               <span class="material-icons">storefront</span>
-              <span class="restaurant-label">{{ restaurantName }}</span>
-              @if (minimumOrder > 0) {
-                <span class="min-order-chip">Min. order ₹{{ minimumOrder }}</span>
+              <span class="restaurant-label">{{ restaurantName() }}</span>
+              @if (minimumOrder() > 0) {
+                <span class="min-order-chip">Min. order ₹{{ minimumOrder() }}</span>
               }
             }
           </div>
 
-          @if (restaurantLoadError) {
+          @if (restaurantLoadError()) {
             <div class="banner-error">
               <span class="material-icons">warning_amber</span>
-              {{ restaurantLoadError }}
+              {{ restaurantLoadError() }}
             </div>
           }
 
@@ -60,7 +60,7 @@
           @for (item of cartItems(); track item.menu.id) {
             <div class="cart-card">
               <div class="cart-card-img">
-                <img [src]="item.menu.imageUrl" [alt]="item.menu.name" loading="lazy">
+                <img [src]="item.menu.imageUrl | imageUrl" [alt]="item.menu.name" loading="lazy">
                 @if (!item.menu.isAvailable) {
                   <div class="sold-out-overlay">Sold Out</div>
                 }
@@ -75,10 +75,10 @@
                 <div class="cart-card-top">
                   <div>
                     <h3 class="item-name">{{ item.menu.name }}</h3>
-                    @if (restaurantName) {
+                    @if (restaurantName()) {
                       <p class="item-restaurant">
                         <span class="material-icons">storefront</span>
-                        {{ restaurantName }}
+                        {{ restaurantName() }}
                       </p>
                     }
                     <p class="item-desc">{{ item.menu.description }}</p>
@@ -145,19 +145,20 @@
                   <input
                     type="text"
                     placeholder="Enter coupon code"
-                    [(ngModel)]="couponInput"
+                    [ngModel]="couponInput()"
+                    (ngModelChange)="couponInput.set($event)"
                     class="coupon-input"
                     (keyup.enter)="applyCoupon()">
-                  <button class="coupon-apply-btn" (click)="applyCoupon()" [disabled]="isApplyingCoupon">
-                    @if (isApplyingCoupon) {
+                  <button class="coupon-apply-btn" (click)="applyCoupon()" [disabled]="isApplyingCoupon()">
+                    @if (isApplyingCoupon()) {
                       <span class="coupon-spinner"></span>
                     } @else {
                       Apply
                     }
                   </button>
                 </div>
-                @if (couponMessage) {
-                  <p class="coupon-error">{{ couponMessage }}</p>
+                @if (couponMessage()) {
+                  <p class="coupon-error">{{ couponMessage() }}</p>
                 }
               } @else {
                 <div class="coupon-applied-row">
@@ -221,7 +222,7 @@
             @if (isBelowMinimumOrder()) {
               <div class="min-order-warning">
                 <span class="material-icons">info_outline</span>
-                Add ₹{{ (minimumOrder - getFoodTotal()) | number:'1.0-0' }} more to meet minimum order
+                Add ₹{{ (minimumOrder() - getFoodTotal()) | number:'1.0-0' }} more to meet minimum order
               </div>
             }
 

@@ -18,36 +18,43 @@
       <div class="summary-box">
         <h2>Payment Summary</h2>
 
-        <div class="summary-row">
-          <span>Food Total</span>
-          <strong>₹{{ foodTotal }}</strong>
-        </div>
+        @if (!isRestoredFromServer()) {
+          <div class="summary-row">
+            <span>Food Total</span>
+            <strong>₹{{ foodTotal }}</strong>
+          </div>
 
-        <div class="summary-row">
-          <span>GST (5%)</span>
-          <strong>₹{{ gstAmount }}</strong>
-        </div>
+          <div class="summary-row">
+            <span>GST (5%)</span>
+            <strong>₹{{ gstAmount }}</strong>
+          </div>
 
-        <div class="summary-row">
-          <span>Platform Fee</span>
-          <strong>₹{{ platformFee }}</strong>
-        </div>
+          <div class="summary-row">
+            <span>Platform Fee</span>
+            <strong>₹{{ platformFee }}</strong>
+          </div>
 
-        <div class="summary-row">
-          <span>Delivery Fee</span>
-          <strong>
-            @if (deliveryFee === 0) {
-              FREE
-            } @else {
-              ₹{{ deliveryFee }}
-            }
-          </strong>
-        </div>
+          <div class="summary-row">
+            <span>Delivery Fee</span>
+            <strong>
+              @if (deliveryFee === 0) {
+                FREE
+              } @else {
+                ₹{{ deliveryFee }}
+              }
+            </strong>
+          </div>
 
-        @if (couponDiscount > 0) {
-          <div class="summary-row discount">
-            <span>Coupon Discount</span>
-            <strong>- ₹{{ couponDiscount }}</strong>
+          @if (couponDiscount > 0) {
+            <div class="summary-row discount">
+              <span>Coupon Discount</span>
+              <strong>- ₹{{ couponDiscount }}</strong>
+            </div>
+          }
+        } @else if (createdOrderId() !== null) {
+          <div class="summary-row">
+            <span>Order</span>
+            <strong>#{{ createdOrderId() }}</strong>
           </div>
         }
 
@@ -55,7 +62,7 @@
 
         <div class="summary-row total">
           <span>Total Payable</span>
-          <strong>₹{{ amount }}</strong>
+          <strong>₹{{ amount() }}</strong>
         </div>
       </div>
 
@@ -63,69 +70,94 @@
       <div class="method-box">
         <h2>Select Payment Method</h2>
 
-        <label class="payment-option" [class.selected]="paymentMethod === 'Cash On Delivery'">
+        @if (!isOnlinePaymentAvailable) {
+          <div class="retry-notice" style="margin-bottom: 12px;">
+            Online payments (UPI / Card) are unavailable in Production because no payment gateway is connected. Please choose Cash on Delivery.
+          </div>
+        }
+
+        <label class="payment-option" [class.selected]="paymentMethod() === 'Cash On Delivery'">
           <input
             type="radio"
             name="payment"
             value="Cash On Delivery"
-            [(ngModel)]="paymentMethod">
+            [ngModel]="paymentMethod()"
+            (ngModelChange)="paymentMethod.set($event)">
           <span class="option-icon material-icons">payments</span>
           <span class="option-text">
             <span class="option-name">Cash on Delivery</span>
             <span class="option-desc">Pay when your food arrives</span>
           </span>
           <span class="option-check material-icons">
-            {{ paymentMethod === 'Cash On Delivery' ? 'radio_button_checked' : 'radio_button_unchecked' }}
+            {{ paymentMethod() === 'Cash On Delivery' ? 'radio_button_checked' : 'radio_button_unchecked' }}
           </span>
         </label>
 
-        <label class="payment-option" [class.selected]="paymentMethod === 'UPI'">
+        <label class="payment-option" [class.selected]="paymentMethod() === 'UPI'" [class.disabled]="!isOnlinePaymentAvailable">
           <input
             type="radio"
             name="payment"
             value="UPI"
-            [(ngModel)]="paymentMethod">
+            [disabled]="!isOnlinePaymentAvailable"
+            [ngModel]="paymentMethod()"
+            (ngModelChange)="paymentMethod.set($event)">
           <span class="option-icon material-icons">smartphone</span>
           <span class="option-text">
             <span class="option-name">UPI</span>
-            <span class="option-desc">Google Pay, PhonePe, Paytm</span>
+            <span class="option-desc">
+              {{ isOnlinePaymentAvailable ? 'Google Pay, PhonePe, Paytm' : 'Unavailable in Production (no payment gateway)' }}
+            </span>
           </span>
           <span class="option-check material-icons">
-            {{ paymentMethod === 'UPI' ? 'radio_button_checked' : 'radio_button_unchecked' }}
+            {{ paymentMethod() === 'UPI' ? 'radio_button_checked' : 'radio_button_unchecked' }}
           </span>
         </label>
 
-        <label class="payment-option" [class.selected]="paymentMethod === 'Card'">
+        <label class="payment-option" [class.selected]="paymentMethod() === 'Card'" [class.disabled]="!isOnlinePaymentAvailable">
           <input
             type="radio"
             name="payment"
             value="Card"
-            [(ngModel)]="paymentMethod">
+            [disabled]="!isOnlinePaymentAvailable"
+            [ngModel]="paymentMethod()"
+            (ngModelChange)="paymentMethod.set($event)">
           <span class="option-icon material-icons">credit_card</span>
           <span class="option-text">
             <span class="option-name">Credit / Debit Card</span>
-            <span class="option-desc">Visa, Mastercard, RuPay</span>
+            <span class="option-desc">
+              {{ isOnlinePaymentAvailable ? 'Visa, Mastercard, RuPay' : 'Unavailable in Production (no payment gateway)' }}
+            </span>
           </span>
           <span class="option-check material-icons">
-            {{ paymentMethod === 'Card' ? 'radio_button_checked' : 'radio_button_unchecked' }}
+            {{ paymentMethod() === 'Card' ? 'radio_button_checked' : 'radio_button_unchecked' }}
           </span>
         </label>
 
         <div class="selected-method">
           Selected Payment :
-          <strong>{{ paymentMethod }}</strong>
+          <strong>{{ paymentMethod() }}</strong>
         </div>
+
+        @if (isLoadingOrder()) {
+          <div class="retry-notice">
+            Verifying order #{{ createdOrderId() }} payment status...
+          </div>
+        } @else if (createdOrderId() !== null) {
+          <div class="retry-notice">
+            Order #{{ createdOrderId() }} has been placed. Complete or retry payment below without creating another order.
+          </div>
+        }
 
         <button
           class="pay-btn"
           (click)="payNow()"
-          [disabled]="isProcessing">
-          @if (isProcessing) {
+          [disabled]="isProcessing() || isLoadingOrder()">
+          @if (isProcessing()) {
             <span class="material-icons spinning">sync</span>
             Processing...
           } @else {
             <span class="material-icons">lock</span>
-            Pay ₹{{ amount }}
+            {{ createdOrderId() !== null ? 'Retry Payment — ₹' + amount() : 'Pay ₹' + amount() }}
           }
         </button>
       </div>

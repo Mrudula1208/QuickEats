@@ -1,7 +1,8 @@
-import { Component, signal, OnInit } from '@angular/core';
+import { Component, signal, computed, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { PaymentService } from '../../../core/services/payment.service';
+import { Subscription } from 'rxjs';
+import { PaymentService, PaymentSummary } from '../../../core/services/payment.service';
 import { Payment } from '../../../core/models/payment.model';
 import { AdminNavComponent } from '../../../shared/admin-nav/admin-nav';
 import { ToastrService } from 'ngx-toastr';
@@ -17,9 +18,20 @@ import { ToastrService } from 'ngx-toastr';
   templateUrl: './admin-payment.html',
   styleUrl: './admin-payment.scss'
 })
-export class AdminPayment implements OnInit {
+export class AdminPayment implements OnInit, OnDestroy {
   payments = signal<Payment[]>([]);
-  filteredPayments = signal<Payment[]>([]);
+  summary = signal<PaymentSummary>({
+    totalCount: 0,
+    totalAmount: 0,
+    successfulCount: 0,
+    pendingCount: 0,
+    failedCount: 0
+  });
+  totalCount = signal(0);
+  currentPage = signal(1);
+  pageSize = signal(10);
+  totalPages = computed(() => Math.max(1, Math.ceil(this.totalCount() / this.pageSize())));
+
   isLoading = signal(true);
   loadError = signal('');
 
@@ -27,13 +39,27 @@ export class AdminPayment implements OnInit {
   searchQuery = '';
   selectedStatus = 'All';
   selectedMethod = 'All';
-  sortBy = 'newest';
+  sortBy: 'newest' | 'oldest' | 'highest' | 'lowest' = 'newest';
 
-  // Stats
-  totalAmount = signal(0);
-  successfulCount = signal(0);
-  pendingCount = signal(0);
-  failedCount = signal(0);
+  // Stats from server summary
+  summaryTotalTransactions = computed(() => this.summary().totalCount);
+  totalAmount = computed(() => this.summary().totalAmount);
+  successfulCount = computed(() => this.summary().successfulCount);
+  pendingCount = computed(() => this.summary().pendingCount);
+  failedCount = computed(() => this.summary().failedCount);
+
+  startRecord = computed(() => {
+    if (this.totalCount() === 0) return 0;
+    return (this.currentPage() - 1) * this.pageSize() + 1;
+  });
+
+  endRecord = computed(() => {
+    return Math.min(this.currentPage() * this.pageSize(), this.totalCount());
+  });
+
+  private loadSub?: Subscription;
+  private summarySub?: Subscription;
+  private requestSeq = 0;
 
   constructor(
     private paymentService: PaymentService,
@@ -41,21 +67,69 @@ export class AdminPayment implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.loadSummary();
     this.loadPayments();
   }
 
+  ngOnDestroy(): void {
+    this.loadSub?.unsubscribe();
+    this.summarySub?.unsubscribe();
+  }
+
+  loadSummary(): void {
+    this.summarySub?.unsubscribe();
+    this.summarySub = this.paymentService.getPaymentSummary().subscribe({
+      next: (data) => {
+        if (data) this.summary.set(data);
+      },
+      error: () => {}
+    });
+  }
+
+  private getSortParams(): { sortBy: string; sortDesc: boolean } {
+    switch (this.sortBy) {
+      case 'oldest': return { sortBy: 'paidAt', sortDesc: false };
+      case 'highest': return { sortBy: 'amount', sortDesc: true };
+      case 'lowest': return { sortBy: 'amount', sortDesc: false };
+      default: return { sortBy: 'paidAt', sortDesc: true };
+    }
+  }
+
   loadPayments(): void {
+    this.loadSub?.unsubscribe();
+    const seq = ++this.requestSeq;
     this.isLoading.set(true);
     this.loadError.set('');
 
-    this.paymentService.getPayments().subscribe({
-      next: (data: Payment[]) => {
-        this.payments.set(Array.isArray(data) ? data : []);
-        this.calculateStats();
-        this.applyFilters();
+    const { sortBy, sortDesc } = this.getSortParams();
+
+    this.loadSub = this.paymentService.getPagedPayments(
+      this.currentPage(),
+      this.pageSize(),
+      sortBy,
+      sortDesc,
+      this.searchQuery,
+      this.selectedStatus,
+      this.selectedMethod
+    ).subscribe({
+      next: (res) => {
+        if (seq !== this.requestSeq) return;
+        const items = Array.isArray(res?.items) ? res.items : [];
+        const total = res?.totalCount ?? 0;
+        const maxPage = Math.max(1, Math.ceil(total / this.pageSize()));
+
+        if (total > 0 && this.currentPage() > maxPage) {
+          this.currentPage.set(maxPage);
+          this.loadPayments();
+          return;
+        }
+
+        this.payments.set(items);
+        this.totalCount.set(total);
         this.isLoading.set(false);
       },
       error: () => {
+        if (seq !== this.requestSeq) return;
         this.isLoading.set(false);
         this.loadError.set('Could not load payments. Please try again.');
         this.toastr.error('Could not load payments. Please try again.');
@@ -63,74 +137,82 @@ export class AdminPayment implements OnInit {
     });
   }
 
-  calculateStats(): void {
-    let total = 0;
-    let success = 0;
-    let pending = 0;
-    let failed = 0;
-
-    for (const p of this.payments()) {
-      if (p.paymentStatus === 'Success' || p.paymentStatus === 'Completed') {
-        total += (p.amount || 0);
-        success++;
-      } else if (p.paymentStatus === 'Pending') {
-        pending++;
-      } else {
-        failed++;
-      }
-    }
-
-    this.totalAmount.set(total);
-    this.successfulCount.set(success);
-    this.pendingCount.set(pending);
-    this.failedCount.set(failed);
+  onSearchChange(value: string): void {
+    this.searchQuery = value;
+    this.currentPage.set(1);
+    this.loadPayments();
   }
 
-  applyFilters(): void {
-    let list = [...this.payments()];
+  onStatusFilterChange(status: string): void {
+    if (this.selectedStatus === status) return;
+    this.selectedStatus = status;
+    this.currentPage.set(1);
+    this.loadPayments();
+  }
 
-    // Search query (Order ID, Payment ID, Payment Method)
-    if (this.searchQuery && this.searchQuery.trim()) {
-      const q = this.searchQuery.toLowerCase().trim();
-      list = list.filter(p =>
-        (p.id && p.id.toString().includes(q)) ||
-        (p.orderId && p.orderId.toString().includes(q)) ||
-        (p.paymentMethod && p.paymentMethod.toLowerCase().includes(q))
-      );
+  onMethodFilterChange(method: string): void {
+    this.selectedMethod = method;
+    this.currentPage.set(1);
+    this.loadPayments();
+  }
+
+  onSortChange(sort: 'newest' | 'oldest' | 'highest' | 'lowest'): void {
+    this.sortBy = sort;
+    this.currentPage.set(1);
+    this.loadPayments();
+  }
+
+  onPageSizeChange(size: number): void {
+    const safeSize = Math.min(100, Math.max(1, Number(size) || 10));
+    this.pageSize.set(safeSize);
+    this.currentPage.set(1);
+    this.loadPayments();
+  }
+
+  goToPage(page: number): void {
+    const clamped = Math.min(this.totalPages(), Math.max(1, page));
+    if (clamped === this.currentPage()) return;
+    this.currentPage.set(clamped);
+    this.loadPayments();
+  }
+
+  resetFilters(): void {
+    this.searchQuery = '';
+    this.selectedStatus = 'All';
+    this.selectedMethod = 'All';
+    this.currentPage.set(1);
+    this.loadPayments();
+  }
+
+  onStatusChange(payment: Payment, newStatus: string): void {
+    if (!newStatus || newStatus === payment.paymentStatus) {
+      return;
     }
 
-    // Status filter
-    if (this.selectedStatus !== 'All') {
-      list = list.filter(p => p.paymentStatus === this.selectedStatus);
+    const confirmed = confirm(
+      `Manual Reconciliation: Change Payment #${payment.id} from "${payment.paymentStatus}" to "${newStatus}"?\n\nNote: This manually updates the ledger without automated payment gateway verification.`
+    );
+
+    if (!confirmed) {
+      this.payments.update(list => list.map(p => ({ ...p })));
+      return;
     }
 
-    // Method filter
-    if (this.selectedMethod !== 'All') {
-      list = list.filter(p => p.paymentMethod === this.selectedMethod);
-    }
-
-    // Sort
-    list.sort((a, b) => {
-      const dateA = a.paidAt ? new Date(a.paidAt).getTime() : 0;
-      const dateB = b.paidAt ? new Date(b.paidAt).getTime() : 0;
-
-      if (this.sortBy === 'newest') return dateB - dateA;
-      if (this.sortBy === 'oldest') return dateA - dateB;
-      if (this.sortBy === 'highest') return (b.amount || 0) - (a.amount || 0);
-      if (this.sortBy === 'lowest') return (a.amount || 0) - (b.amount || 0);
-      return 0;
-    });
-
-    this.filteredPayments.set(list);
+    this.updatePaymentStatus(payment.id, newStatus);
   }
 
   updatePaymentStatus(paymentId: number, newStatus: string): void {
     this.paymentService.updatePaymentStatus(paymentId, newStatus).subscribe({
       next: () => {
-        this.toastr.success(`Payment #${paymentId} updated to ${newStatus}`);
+        this.toastr.success(`Payment #${paymentId} manually updated to ${newStatus}`);
+        this.loadSummary();
         this.loadPayments();
       },
-      error: () => this.toastr.error('Failed to update payment status')
+      error: (err) => {
+        const msg = err?.error?.message || 'Failed to update payment status';
+        this.toastr.error(msg);
+        this.loadPayments();
+      }
     });
   }
 
@@ -140,15 +222,18 @@ export class AdminPayment implements OnInit {
     this.paymentService.deletePayment(paymentId).subscribe({
       next: () => {
         this.toastr.success('Payment deleted successfully');
-        this.payments.set(this.payments().filter(p => p.id !== paymentId));
-        this.calculateStats();
-        this.applyFilters();
+        if (this.payments().length === 1 && this.currentPage() > 1) {
+          this.currentPage.update(p => p - 1);
+        }
+        this.loadSummary();
+        this.loadPayments();
       },
       error: () => this.toastr.error('Failed to delete payment')
     });
   }
 
   retry(): void {
+    this.loadSummary();
     this.loadPayments();
   }
 }

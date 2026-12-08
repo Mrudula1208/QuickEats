@@ -6,11 +6,16 @@ namespace QuickEats.API.Data
 {
     public static class DemoDataPolisher
     {
-        public static async Task PolishDemoDataAsync(AppDbContext context)
+        public static async Task PolishDemoDataAsync(AppDbContext context, bool isDevelopment = false)
         {
+            if (!isDevelopment)
+            {
+                return;
+            }
+
             try
             {
-                // 1. Ensure Distinct Realistic Owners Exist
+                // 1. Ensure Distinct Realistic Owners Exist (never overwrite existing passwords/roles)
                 var owner1 = await context.Users.FirstOrDefaultAsync(u => u.Email == "owner@gmail.com");
                 var owner2 = await context.Users.FirstOrDefaultAsync(u => u.Email == "sneha.owner@gmail.com");
                 var owner3 = await context.Users.FirstOrDefaultAsync(u => u.Email == "rajesh.owner@gmail.com");
@@ -30,12 +35,6 @@ namespace QuickEats.API.Data
                     };
                     context.Users.Add(owner1);
                 }
-                else
-                {
-                    owner1.Name = "Amit Joshi";
-                    owner1.PhoneNumber = "9820114477";
-                    owner1.Role = "Owner";
-                }
 
                 if (owner2 == null)
                 {
@@ -50,12 +49,6 @@ namespace QuickEats.API.Data
                         CreatedAt = DateTime.UtcNow
                     };
                     context.Users.Add(owner2);
-                }
-                else
-                {
-                    owner2.Name = "Sneha Deshmukh";
-                    owner2.PhoneNumber = "9819225588";
-                    owner2.Role = "Owner";
                 }
 
                 if (owner3 == null)
@@ -72,12 +65,6 @@ namespace QuickEats.API.Data
                     };
                     context.Users.Add(owner3);
                 }
-                else
-                {
-                    owner3.Name = "Rajesh Kulkarni";
-                    owner3.PhoneNumber = "9821336699";
-                    owner3.Role = "Owner";
-                }
 
                 if (owner4 == null)
                 {
@@ -92,12 +79,6 @@ namespace QuickEats.API.Data
                         CreatedAt = DateTime.UtcNow
                     };
                     context.Users.Add(owner4);
-                }
-                else
-                {
-                    owner4.Name = "Pooja Shetty";
-                    owner4.PhoneNumber = "9833447700";
-                    owner4.Role = "Owner";
                 }
 
                 await context.SaveChangesAsync();

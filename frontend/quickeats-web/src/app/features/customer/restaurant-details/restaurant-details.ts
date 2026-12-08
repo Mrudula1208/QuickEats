@@ -15,11 +15,12 @@ import { AuthService } from '../../../core/services/auth.service';
 import { RestaurantFavoritesService } from '../../../core/services/restaurant-favorites.service';
 import { ToastrService } from 'ngx-toastr';
 import { LoadingSpinnerComponent } from '../../../shared/loading-spinner/loading-spinner';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 @Component({
   selector: 'app-restaurant-details',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, LoadingSpinnerComponent],
+  imports: [CommonModule, FormsModule, RouterLink, LoadingSpinnerComponent, ImageUrlPipe],
   templateUrl: './restaurant-details.html',
   styleUrl: './restaurant-details.scss'
 })
@@ -313,7 +314,10 @@ export class RestaurantDetailsComponent implements OnInit, OnDestroy {
       this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
       return;
     }
-    this.cartService.addToCart(menu);
+    if (!this.cartService.addToCart(menu)) {
+      this.toastr.warning('Your cart contains items from another restaurant. Clear your cart first to switch restaurants.');
+      return;
+    }
     this.toastr.success(`${menu.name} added to cart!`);
   }
 

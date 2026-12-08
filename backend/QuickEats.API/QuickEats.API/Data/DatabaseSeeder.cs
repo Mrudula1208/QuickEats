@@ -11,18 +11,29 @@ namespace QuickEats.API.Data
     /// </summary>
     public static class DatabaseSeeder
     {
-        public static async Task SeedAsync(IServiceProvider serviceProvider)
+        public static bool ShouldSeedDemoData(bool isDevelopment) => isDevelopment;
+
+        public static async Task SeedAsync(IServiceProvider serviceProvider, bool isDevelopment = false)
         {
             using var scope = serviceProvider.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
             try
             {
+                // Reference data (safe in all environments, contains no credentials or demo accounts).
+                await SeedReferenceDataAsync(db);
+
+                // Demo accounts, sample deliveries, and demo restaurant polish run ONLY in Development.
+                if (!ShouldSeedDemoData(isDevelopment))
+                {
+                    return;
+                }
+
                 await SeedUsersAsync(db);
                 await SeedDeliveriesAsync(db);
                 await SeedRestaurantCoordinatesAsync(db);
                 await SeedRestaurantHoursAsync(db);
-                await DemoDataPolisher.PolishDemoDataAsync(db);
+                await DemoDataPolisher.PolishDemoDataAsync(db, isDevelopment);
             }
             catch (Exception ex)
             {
@@ -30,7 +41,14 @@ namespace QuickEats.API.Data
             }
         }
 
-        private static async Task SeedUsersAsync(AppDbContext db)
+        private static Task SeedReferenceDataAsync(AppDbContext db)
+        {
+            // Reserved for non-credential production reference data; currently categories and settings
+            // are managed via migrations and Admin CRUD without startup credential seeding.
+            return Task.CompletedTask;
+        }
+
+        public static async Task SeedUsersAsync(AppDbContext db)
         {
             var demoAccounts = new[]
             {
@@ -43,10 +61,11 @@ namespace QuickEats.API.Data
                 new { Name = "Mrudula More", Email = "customer@gmail.com", Role = "Customer", Password = "Password@123", Phone = "9820112233" }
             };
 
+            bool addedAny = false;
             foreach (var acc in demoAccounts)
             {
-                var user = await db.Users.FirstOrDefaultAsync(u => u.Email == acc.Email);
-                if (user == null)
+                var existing = await db.Users.FirstOrDefaultAsync(u => u.Email == acc.Email);
+                if (existing == null)
                 {
                     db.Users.Add(new User
                     {
@@ -58,16 +77,15 @@ namespace QuickEats.API.Data
                         IsActive = true,
                         CreatedAt = DateTime.UtcNow
                     });
+                    addedAny = true;
                 }
-                else
-                {
-                    user.Name = acc.Name;
-                    user.Role = acc.Role;
-                    user.PasswordHash = PasswordHasher.Hash(acc.Password);
-                    user.IsActive = true;
-                }
+                // Preserve existing PasswordHash, IsActive, Role, and Name — never overwrite existing accounts.
             }
-            await db.SaveChangesAsync();
+
+            if (addedAny)
+            {
+                await db.SaveChangesAsync();
+            }
         }
 
         private static async Task SeedDeliveriesAsync(AppDbContext db)

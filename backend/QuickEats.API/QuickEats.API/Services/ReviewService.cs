@@ -1,3 +1,4 @@
+using QuickEats.API.Common;
 using QuickEats.API.DTos.Review;
 using QuickEats.API.Exceptions;
 using QuickEats.API.Models;
@@ -26,21 +27,32 @@ namespace QuickEats.API.Services
             return reviews.Select(MapToResponseDto).ToList();
         }
 
+        public async Task<PagedResult<ReviewResponseDto>> GetPagedAsync(
+            int page,
+            int pageSize,
+            string? sortBy,
+            bool sortDesc,
+            string? search = null,
+            int? rating = null)
+        {
+            var pagedResult = await _reviewRepository.GetPagedAsync(page, pageSize, sortBy, sortDesc, search, rating);
+            return new PagedResult<ReviewResponseDto>
+            {
+                Items = pagedResult.Items.Select(MapToResponseDto).ToList(),
+                TotalCount = pagedResult.TotalCount,
+                Page = pagedResult.Page,
+                PageSize = pagedResult.PageSize
+            };
+        }
+
+        public async Task<ReviewSummaryDto> GetSummaryAsync()
+        {
+            return await _reviewRepository.GetSummaryAsync();
+        }
+
         public async Task<IEnumerable<ReviewResponseDto>> GetPublicAsync(int? limit)
         {
-            var reviews = await _reviewRepository.GetAllAsync();
-
-            // Public reviews only: skip blank/placeholder comments that are not
-            // meaningful content for the Home page.
-            var publicReviews = reviews
-                .Where(r => !string.IsNullOrWhiteSpace(r.Comment))
-                .ToList();
-
-            if (limit.HasValue && limit.Value > 0)
-            {
-                publicReviews = publicReviews.Take(limit.Value).ToList();
-            }
-
+            var publicReviews = await _reviewRepository.GetPublicAsync(limit);
             return publicReviews.Select(MapToResponseDto).ToList();
         }
 
@@ -100,6 +112,11 @@ namespace QuickEats.API.Services
         public async Task<double?> GetAverageRatingAsync(int restaurantId)
         {
             return await _reviewRepository.GetAverageRatingAsync(restaurantId);
+        }
+
+        public async Task<Dictionary<int, double>> GetAverageRatingsAsync(IEnumerable<int> restaurantIds)
+        {
+            return await _reviewRepository.GetAverageRatingsAsync(restaurantIds);
         }
 
         public async Task<int> GetReviewCountAsync(int restaurantId)
@@ -203,8 +220,9 @@ namespace QuickEats.API.Services
                 throw new NotFoundException($"Review with Id {id} not found.");
             }
 
-            // If not admin, ensure the requesting user is the author
-            if (role != "Admin" && requestUserId.HasValue && review.CustomerId != requestUserId.Value)
+            // If not admin, ensure the requesting user is present and is the author
+            if (!string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase) &&
+                (!requestUserId.HasValue || review.CustomerId != requestUserId.Value))
             {
                 throw new ForbiddenException("You are not authorized to delete this review.");
             }

@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using QuickEats.API.DTos.Order;
 using QuickEats.API.DTos.OrderDelivery;
+using QuickEats.API.Helpers;
 using QuickEats.API.Repositories.Interfaces;
+using QuickEats.API.Services;
 using QuickEats.API.Services.Interfaces;
 using System.Security.Claims;
 
@@ -41,6 +43,34 @@ namespace QuickEats.API.Controllers
         }
 
         /// <summary>
+        /// Gets a paged, filtered, and sorted list of orders (Admin only).
+        /// </summary>
+        [Authorize(Roles = "Admin")]
+        [HttpGet("paged")]
+        public async Task<IActionResult> GetPaged(
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDesc = true,
+            [FromQuery] string? search = null,
+            [FromQuery] string? status = null)
+        {
+            var result = await _orderService.GetPagedAsync(page, pageSize, sortBy, sortDesc, search, status);
+            return Ok(result);
+        }
+
+        /// <summary>
+        /// Gets aggregate order counts and volume across all orders (Admin only).
+        /// </summary>
+        [Authorize(Roles = "Admin")]
+        [HttpGet("summary")]
+        public async Task<IActionResult> GetSummary()
+        {
+            var summary = await _orderService.GetSummaryAsync();
+            return Ok(summary);
+        }
+
+        /// <summary>
         /// Gets a single order by id. Access is restricted per role:
         /// Admin sees all, Customer only own, Owner only own restaurants, Delivery Partner only assigned.
         /// </summary>
@@ -57,26 +87,34 @@ namespace QuickEats.API.Controllers
                 return NotFound($"Order with id {id} not found.");
             }
 
-            var currentUserId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
             if (User.IsInRole("Admin"))
                 return Ok(order);
 
-            if (User.IsInRole("Customer") && order.UserId != currentUserId)
+            var currentUserIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!int.TryParse(currentUserIdClaim, out var currentUserId))
                 return Forbid();
 
-            if (User.IsInRole("Owner") && !await IsOrderOfOwner(id))
-                return Forbid();
+            if (User.IsInRole("Customer"))
+            {
+                return order.UserId == currentUserId ? Ok(order) : Forbid();
+            }
+
+            if (User.IsInRole("Owner"))
+            {
+                return await _restaurantService.IsOwnerAsync(order.RestaurantId, currentUserId)
+                    ? Ok(order)
+                    : Forbid();
+            }
 
             if (User.IsInRole("DeliveryPartner") || User.IsInRole("Delivery Partner"))
             {
                 var delivery = await _orderDeliveryService.GetByOrderidAsync(id);
-                if (delivery == null || delivery.DeliveryPartnerId != currentUserId)
-                    return Forbid();
+                return delivery != null && delivery.DeliveryPartnerId == currentUserId
+                    ? Ok(order)
+                    : Forbid();
             }
 
-            return Ok(order);
+            return Forbid();
         }
         
     
@@ -89,8 +127,10 @@ namespace QuickEats.API.Controllers
             public async Task<IActionResult> GetByUserId(int userId)
             {
                 // A customer can only view their own orders.
-                var currentUserId = int.Parse(
-                    User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+                if (!User.TryGetUserId(out var currentUserId))
+                {
+                    return Forbid();
+                }
 
                 if (!User.IsInRole("Admin") && currentUserId != userId)
                 {
@@ -109,8 +149,10 @@ namespace QuickEats.API.Controllers
         [HttpGet("owner")]
         public async Task<IActionResult> GetOwnerOrders()
         {
-            var ownerId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var ownerId))
+            {
+                return Forbid();
+            }
 
             var orders = await _orderService.GetByOwnerIdAsync(ownerId);
 
@@ -128,8 +170,10 @@ namespace QuickEats.API.Controllers
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> Create(CreateOrderDto dto)
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+            {
+                return Forbid();
+            }
 
             // Create the order and get its new id.
             int orderId = await _orderService.CreateAsync(dto, userId);
@@ -157,14 +201,15 @@ namespace QuickEats.API.Controllers
                 return Forbid();
             }
 
+            string normalizedStatus = OrderService.NormalizeStatus(dto.Status);
             var allowedOwnerStatuses = new[] { "Confirmed", "Preparing", "Ready for Pickup", "Cancelled" };
-            if (!allowedOwnerStatuses.Contains(dto.Status))
+            if (!allowedOwnerStatuses.Contains(normalizedStatus, StringComparer.OrdinalIgnoreCase))
             {
                 return BadRequest("Owners can only update order status to Confirmed, Preparing, Ready for Pickup, or Cancelled.");
             }
 
             // Owner may reject/cancel only while the order is still Pending.
-            if (string.Equals(dto.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(normalizedStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
             {
                 var current = await _orderService.GetByIdAsync(id);
                 if (current == null)
@@ -177,6 +222,7 @@ namespace QuickEats.API.Controllers
                 }
             }
 
+            dto.Status = normalizedStatus;
             await _orderService.UpdateStatusAsync(id, dto);
             return Ok(new { message = "Order status updated successfully." });
         }
@@ -190,8 +236,10 @@ namespace QuickEats.API.Controllers
         [HttpPatch("{id}/cancel")]
         public async Task<IActionResult> Cancel(int id)
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+            {
+                return Forbid();
+            }
 
             await _orderService.CancelAsync(id, userId);
             return Ok(new { message = "Order cancelled successfully." });
@@ -206,8 +254,10 @@ namespace QuickEats.API.Controllers
         [HttpPost("{id}/admin-cancel")]
         public async Task<IActionResult> AdminCancel(int id)
         {
-            var adminId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var adminId))
+            {
+                return Forbid();
+            }
 
             await _orderService.AdminCancelAsync(id, adminId);
             return Ok(new { message = "Order cancelled by admin." });
@@ -231,8 +281,10 @@ namespace QuickEats.API.Controllers
                 return BadRequest("Admin override requires both a target status and a reason.");
             }
 
-            var adminId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var adminId))
+            {
+                return Forbid();
+            }
 
             var newStatus = await _orderService.OverrideStatusAsync(id, dto.Status.Trim(), dto.Reason.Trim(), adminId);
 
@@ -254,16 +306,14 @@ namespace QuickEats.API.Controllers
         // Check whether the logged in Owner owns the order's restaurant.
         private async Task<bool> IsOrderOfOwner(int orderId)
         {
-            var ownerId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
-            var restaurants = await _restaurantService.GetByOwnerIdAsync(ownerId);
-            var restaurantIds = restaurants.Select(r => r.Id).ToList();
+            var ownerIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!int.TryParse(ownerIdClaim, out var ownerId))
+                return false;
 
             var order = await _orderService.GetByIdAsync(orderId);
+            if (order == null) return false;
 
-            return order != null &&
-                restaurantIds.Contains(order.RestaurantId);
+            return await _restaurantService.IsOwnerAsync(order.RestaurantId, ownerId);
         }
     }
 }

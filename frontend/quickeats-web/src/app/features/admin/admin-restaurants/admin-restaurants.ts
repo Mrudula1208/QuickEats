@@ -6,11 +6,12 @@ import { AdminNavComponent } from '../../../shared/admin-nav/admin-nav';
 import { RestaurantService } from '../../../core/services/restaurant.service';
 import { Restaurant } from '../../../core/models/restaurant.model';
 import { ToastrService } from 'ngx-toastr';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 @Component({
   selector: 'app-admin-restaurants',
   standalone: true,
-  imports: [CommonModule, FormsModule, AdminNavComponent, RouterLink],
+  imports: [CommonModule, FormsModule, AdminNavComponent, RouterLink, ImageUrlPipe],
   templateUrl: './admin-restaurants.html',
   styleUrl: './admin-restaurants.scss'
 })

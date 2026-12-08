@@ -68,7 +68,7 @@
           @for (r of displayedRestaurants(); track r.id) {
             <div class="ar-card" [class.inactive-card]="!r.isActive">
               <div class="ar-card-img">
-                <img [src]="r.imageUrl || ''" [alt]="r.name" (error)="$any($event.target).src='assets/images/no-image.svg'">
+                <img [src]="(r.imageUrl | imageUrl) || ''" [alt]="r.name" (error)="$any($event.target).src='assets/images/no-image.svg'">
                 <div class="ar-card-badges">
                   <span class="ar-badge" [class.open]="r.isOpenNow" [class.closed]="!r.isOpenNow">
                     {{ r.isOpenNow ? 'OPEN' : 'CLOSED' }}

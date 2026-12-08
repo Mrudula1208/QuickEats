@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using QuickEats.API.DTos.OrderDelivery;
+using QuickEats.API.Helpers;
 using QuickEats.API.Services.Interfaces;
 using System.Security.Claims;
 
@@ -36,14 +37,42 @@ namespace QuickEats.API.Controllers
         }
 
         /// <summary>
+        /// Gets a paged, filtered, and sorted list of deliveries (Admin only).
+        /// </summary>
+        [Authorize(Roles = "Admin")]
+        [HttpGet("paged")]
+        public async Task<IActionResult> GetPaged(
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDesc = true,
+            [FromQuery] string? search = null,
+            [FromQuery] string? status = null)
+        {
+            var result = await _orderDeliveryService.GetPagedAsync(page, pageSize, sortBy, sortDesc, search, status);
+            return Ok(result);
+        }
+
+        /// <summary>
+        /// Gets aggregate delivery status counts (Admin only).
+        /// </summary>
+        [Authorize(Roles = "Admin")]
+        [HttpGet("summary")]
+        public async Task<IActionResult> GetSummary()
+        {
+            var summary = await _orderDeliveryService.GetSummaryAsync();
+            return Ok(summary);
+        }
+
+        /// <summary>
         /// Gets the deliveries assigned to the logged in Delivery Partner.
         /// </summary>
         [Authorize(Roles = "DeliveryPartner,Delivery Partner")]
         [HttpGet("partner")]
         public async Task<IActionResult> GetPartnerDeliveries()
         {
-            var partnerId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var partnerId))
+                return Forbid();
 
             var deliveries = await _orderDeliveryService.GetByPartnerIdAsync(partnerId);
             return Ok(deliveries);
@@ -65,8 +94,8 @@ namespace QuickEats.API.Controllers
             if (User.IsInRole("Admin"))
                 return Ok(delivery);
 
-            var currentUserId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var currentUserId))
+                return Forbid();
 
             if (delivery.DeliveryPartnerId == currentUserId)
                 return Ok(delivery);
@@ -97,8 +126,8 @@ namespace QuickEats.API.Controllers
             if (User.IsInRole("Admin"))
                 return Ok(delivery);
 
-            var currentUserId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var currentUserId))
+                return Forbid();
 
             if (delivery.DeliveryPartnerId == currentUserId)
                 return Ok(delivery);
@@ -139,8 +168,8 @@ namespace QuickEats.API.Controllers
             if (delivery == null)
                 return NotFound("Delivery not found.");
 
-            var currentUserId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var currentUserId))
+                return Forbid();
 
             // Only the assigned delivery partner may update this delivery.
             if (delivery.DeliveryPartnerId != currentUserId)

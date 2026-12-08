@@ -33,13 +33,15 @@ namespace QuickEats.API.Controllers
         }
 
         /// <summary>
-        /// Gets all available coupons.
+        /// Gets active, unexpired coupons for customers, or all coupons for Admins.
         /// </summary>
         [AllowAnonymous]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
-            var coupons = await _couponService.GetAllAsync();
+            var coupons = User.IsInRole("Admin")
+                ? await _couponService.GetAllAsync()
+                : await _couponService.GetActiveAsync();
 
             return Ok(coupons);
         }
@@ -59,6 +61,11 @@ namespace QuickEats.API.Controllers
             var coupon = await _couponService.GetByCodeAsync(code);
 
             if (coupon == null)
+            {
+                return NotFound("Coupon not found.");
+            }
+
+            if (!User.IsInRole("Admin") && (!coupon.IsActive || coupon.ExpiryDate <= DateTime.UtcNow))
             {
                 return NotFound("Coupon not found.");
             }

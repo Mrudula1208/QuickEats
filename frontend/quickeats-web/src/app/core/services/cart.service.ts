@@ -45,11 +45,15 @@ export class CartService {
     return this.getFoodTotal() < this.minimumOrder() && this.minimumOrder() > 0;
   }
 
-  // Add food into cart.
-  addToCart(menu: MenuItem): void {
+  // Add food into cart. Returns false if cart already holds items from another restaurant.
+  addToCart(menu: MenuItem): boolean {
 
     // Copy current cart items.
     const items = [...this.cartItems()];
+
+    if (items.length > 0 && items[0].menu.restaurantId !== menu.restaurantId) {
+      return false;
+    }
 
     // Find if item already exists.
     const existingItem = items.find(x => x.menu.id === menu.id);
@@ -76,7 +80,7 @@ export class CartService {
     // Update Signal.
     this.cartItems.set(items);
 
-
+    return true;
 
   }
 
@@ -88,6 +92,8 @@ export class CartService {
       this.cartItems().filter(x => x.menu.id !== menuId)
 
     );
+
+    this.revalidateAppliedCoupon();
 
   }
 
@@ -105,6 +111,8 @@ export class CartService {
     }
 
     this.cartItems.set(items);
+
+    this.revalidateAppliedCoupon();
 
   }
 
@@ -132,6 +140,25 @@ export class CartService {
 
     this.cartItems.set(items);
 
+    this.revalidateAppliedCoupon();
+
+  }
+
+  // Revalidates any currently applied coupon against updated cart totals.
+  // Returns true if an applied coupon was cleared because it no longer qualifies.
+  revalidateAppliedCoupon(): boolean {
+    const coupon = this.appliedCoupon();
+    if (!coupon) {
+      return false;
+    }
+
+    const foodTotal = this.getFoodTotal();
+    if (foodTotal <= 0 || foodTotal < coupon.minimumOrderAmount || coupon.discountAmount >= foodTotal) {
+      this.removeCoupon();
+      return true;
+    }
+
+    return false;
   }
 
   // Empty the whole cart.
@@ -162,31 +189,35 @@ export class CartService {
 
   }
 
-  // Discounted food total after menu discounts.
+  // Discounted food total after menu discounts (per-item unit price rounded to 2 decimals to match backend).
   getFoodTotal(): number {
 
-    return this.cartItems().reduce(
+    return Math.round(this.cartItems().reduce(
 
       (total, item) => {
 
-        const price = item.menu.price;
+        const discountPercent = item.menu.discountPercent || 0;
 
-        const discount = (price * (item.menu.discountPercent || 0)) / 100;
+        const rawUnitPrice = discountPercent > 0
+          ? item.menu.price * (1 - discountPercent / 100)
+          : item.menu.price;
 
-        return total + ((price - discount) * item.quantity);
+        const roundedUnitPrice = Math.round(rawUnitPrice * 100) / 100;
+
+        return total + (roundedUnitPrice * item.quantity);
 
       },
 
       0
 
-    );
+    ) * 100) / 100;
 
   }
 
-  // GST = 5%.
+  // GST = 5% (rounded to 2 decimals to match backend calculation).
   getGstAmount(): number {
 
-    return this.getFoodTotal() * 0.05;
+    return Math.round(this.getFoodTotal() * 0.05 * 100) / 100;
 
   }
 
@@ -262,9 +293,9 @@ export class CartService {
 
           }
 
-          const now = new Date();
+          const expiryMs = this.parseUtcDateMs(coupon.expiryDate);
 
-          if (new Date(coupon.expiryDate) < now) {
+          if (expiryMs <= Date.now()) {
 
             return 'This coupon has expired.';
 
@@ -305,6 +336,15 @@ export class CartService {
 
     this.appliedCoupon.set(null);
 
+  }
+
+  private parseUtcDateMs(value: Date | string): number {
+    if (value instanceof Date) {
+      return value.getTime();
+    }
+    const trimmed = String(value).trim();
+    const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(trimmed);
+    return new Date(hasZone ? trimmed : `${trimmed}Z`).getTime();
   }
 
 }

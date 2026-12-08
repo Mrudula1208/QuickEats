@@ -61,7 +61,8 @@ namespace QuickEats.API.Repositories
             if (customerId.HasValue && customerId.Value > 0)
             {
                 preferredCuisines = await _context.OrderItems
-                    .Where(oi => oi.Order.UserId == customerId.Value)
+                    .AsNoTracking()
+                    .Where(oi => oi.Order.UserId == customerId.Value && oi.Order.Status != "Cancelled")
                     .Select(oi => oi.MenuItem.Category)
                     .Where(c => !string.IsNullOrEmpty(c))
                     .Distinct()
@@ -71,22 +72,29 @@ namespace QuickEats.API.Repositories
             // Fetch order counts and average ratings in batch
             var restaurantIds = activeRestaurants.Select(r => r.Id).ToList();
             var orderCounts = await _context.Orders
-                .Where(o => restaurantIds.Contains(o.RestaurantId))
+                .AsNoTracking()
+                .Where(o => restaurantIds.Contains(o.RestaurantId) && o.Status != "Cancelled")
                 .GroupBy(o => o.RestaurantId)
                 .Select(g => new { RestaurantId = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.RestaurantId, x => x.Count);
 
             var avgRatings = await _context.Reviews
+                .AsNoTracking()
                 .Where(rv => restaurantIds.Contains(rv.RestaurantId))
                 .GroupBy(rv => rv.RestaurantId)
                 .Select(g => new { RestaurantId = g.Key, Avg = g.Average(r => (double)r.Rating) })
                 .ToDictionaryAsync(x => x.RestaurantId, x => x.Avg);
 
-            var restaurantCuisines = await _context.MenuItems
-                .Where(m => restaurantIds.Contains(m.RestaurantId) && m.IsAvailable)
-                .GroupBy(m => m.RestaurantId)
-                .Select(g => new { RestaurantId = g.Key, Categories = g.Select(m => m.Category).Distinct().ToList() })
-                .ToDictionaryAsync(x => x.RestaurantId, x => x.Categories);
+            var cuisinePairs = await _context.MenuItems
+                .AsNoTracking()
+                .Where(m => restaurantIds.Contains(m.RestaurantId) && m.IsAvailable && !string.IsNullOrEmpty(m.Category))
+                .Select(m => new { m.RestaurantId, m.Category })
+                .Distinct()
+                .ToListAsync();
+
+            var restaurantCuisines = cuisinePairs
+                .GroupBy(x => x.RestaurantId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.Category).ToList());
 
             var scored = activeRestaurants.Select(r =>
             {
@@ -134,6 +142,9 @@ namespace QuickEats.API.Repositories
 
         public async Task<PagedResult<Restaurant>> GetPagedAsync(int page, int pageSize, string? sortBy, bool sortDesc)
         {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
             var query = _context.Restaurants
                 .AsNoTracking()
                 .AsQueryable();
@@ -164,12 +175,31 @@ namespace QuickEats.API.Repositories
             return await _context.Restaurants.FirstOrDefaultAsync(r => r.Id == id);
         }
 
+        public async Task<Dictionary<int, Restaurant>> GetByIdsAsync(IEnumerable<int> ids)
+        {
+            var idList = ids.Distinct().ToList();
+            if (idList.Count == 0)
+            {
+                return new Dictionary<int, Restaurant>();
+            }
+
+            return await _context.Restaurants
+                .AsNoTracking()
+                .Where(r => idList.Contains(r.Id))
+                .ToDictionaryAsync(r => r.Id);
+        }
+
         public async Task<IEnumerable<Restaurant>> GetByOwnerIdAsync(int ownerId)
         {
             return await _context.Restaurants
                 .AsNoTracking()
                 .Where(r => r.OwnerId == ownerId)
                 .ToListAsync();
+        }
+
+        public async Task<bool> IsOwnerAsync(int restaurantId, int ownerId)
+        {
+            return await _context.Restaurants.AnyAsync(r => r.Id == restaurantId && r.OwnerId == ownerId);
         }
 
         public async Task  AddAsync(Restaurant restaurant)
@@ -193,55 +223,3 @@ namespace QuickEats.API.Repositories
         }
     }
 }
-//Examples:
-
-//GetByIdAsync()
-//Database Talk?
-//YES
-//→ Task
-
-//GetAllAsync()
-//Database Talk?
-//YES
-//→ Task
-
-//SaveChangesAsync()
-//Database Talk?
-//YES
-//→ Task
-
-//Update()
-//Database Talk?
-//NO
-//→ void
-
-//Delete()
-//Database Talk?
-//NO
-//→ void
-
-
-//Update() → Only marks entity as modified → void
-
-//Delete() → Only marks entity for deletion → void
-
-//SaveChangesAsync() → Saves changes to SQL Server → Task
-
-
-
-//If the method only marks or modifies the entity in EF Core memory (like Update() or Remove()), use void because the actual database operation happens later in SaveChangesAsync().
-//Since it goes to SQL Server, it takes some time.
-
-//So C# says:
-
-//"Wait until SQL Server sends the data."
-
-//That's why we use Task.
-
-
-
-//async → Marks a method as asynchronous.
-
-//await → Waits for an asynchronous operation to complete before executing the next line.
-
-//We use async and await to avoid blocking the application while waiting for database operations, making the application faster and more responsive.

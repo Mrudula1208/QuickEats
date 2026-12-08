@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 // Controls Add Restaurant Page.
 
 import { CommonModule } from '@angular/common';
@@ -20,6 +20,7 @@ import { Restaurant } from '../../../core/models/restaurant.model';
 // Restaurant structure.
 
 import { AdminNavComponent } from '../../../shared/admin-nav/admin-nav';
+import { ToastrService } from 'ngx-toastr';
 
 @Component({
   selector: 'app-admin-add-restaurant',
@@ -70,10 +71,10 @@ export class AdminAddRestaurant {
   selectedFile: File | null = null;
 
   // Preview URL for selected image.
-  imagePreview: string = '';
+  imagePreview = signal('');
 
   // Is file currently uploading.
-  isUploading = false;
+  isUploading = signal(false);
 
   constructor(
 
@@ -84,7 +85,9 @@ export class AdminAddRestaurant {
     private imageService: ImageService,
 
     // Navigation.
-    private router: Router
+    private router: Router,
+
+    private toastr: ToastrService
 
   ) { }
 
@@ -97,7 +100,7 @@ export class AdminAddRestaurant {
       // Show preview.
       const reader = new FileReader();
       reader.onload = () => {
-        this.imagePreview = reader.result as string;
+        this.imagePreview.set(reader.result as string);
       };
       reader.readAsDataURL(this.selectedFile);
     }
@@ -108,17 +111,18 @@ export class AdminAddRestaurant {
 
     // If a file is selected, upload it first.
     if (this.selectedFile) {
-      this.isUploading = true;
+      this.isUploading.set(true);
 
       this.imageService.uploadImage(this.selectedFile, 'restaurants').subscribe({
         next: (response) => {
           // Set the uploaded image URL.
           this.restaurant.imageUrl = response.imageUrl;
-          this.isUploading = false;
+          this.isUploading.set(false);
           this.createRestaurant();
         },
-        error: () => {
-          this.isUploading = false;
+        error: (err) => {
+          this.isUploading.set(false);
+          this.toastr.error(err.error?.message || 'Failed to upload restaurant image');
         }
       });
     } else {
@@ -135,17 +139,14 @@ export class AdminAddRestaurant {
       .subscribe({
 
         next: () => {
-
-
-          this.router.navigate(
-
-            ['/admin/restaurants']
-
-          );
-
+          this.toastr.success('Restaurant added successfully');
+          this.router.navigate(['/admin/restaurants']);
         },
 
-        error: () => {}
+        error: (err) => {
+          const message = err.error?.message || 'Failed to add restaurant. Please check all required fields.';
+          this.toastr.error(message);
+        }
 
       });
   }

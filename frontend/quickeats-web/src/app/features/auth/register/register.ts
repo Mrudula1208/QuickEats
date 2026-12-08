@@ -74,16 +74,21 @@ export class RegisterComponent {
     this.apiError.set('');
 
     this.authService.register(this.user).subscribe({
-      next: () => {
-        // Auto-login upon successful registration
+      next: (res) => {
+        if (res?.pendingApproval || this.user.role === 'Owner') {
+          this.isLoading.set(false);
+          this.toastr.info(
+            res?.message || 'Your Owner account has been registered and is awaiting Admin approval.',
+            'Pending Admin Approval'
+          );
+          this.router.navigate(['/login']);
+          return;
+        }
+
+        // Auto-login upon successful Customer registration
         this.authService.login({ email: this.user.email, password: this.user.password }).subscribe({
           next: (response) => {
-            localStorage.setItem('token', response.token);
-            localStorage.setItem('userId', String(response.id));
-            localStorage.setItem('name', response.name);
-            localStorage.setItem('email', response.email);
-            localStorage.setItem('role', response.role);
-            localStorage.setItem('profileImageUrl', response.profileImageUrl || '');
+            this.authService.setSession(response);
 
             this.isLoading.set(false);
             this.toastr.success(`Account created successfully! Welcome, ${response.name}!`, 'Welcome to QuickEats');
@@ -96,7 +101,7 @@ export class RegisterComponent {
             } else if (role === 'DeliveryPartner' || role === 'Delivery Partner') {
               this.router.navigate(['/delivery/dashboard']);
             } else {
-              this.router.navigate(['/home']);
+              this.router.navigate(['/']);
             }
           },
           error: () => {

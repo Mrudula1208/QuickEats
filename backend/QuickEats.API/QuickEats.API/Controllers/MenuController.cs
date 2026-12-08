@@ -40,6 +40,21 @@ namespace QuickEats.API.Controllers
         }
 
         /// <summary>
+        /// Gets a paged and sorted list of menu items.
+        /// </summary>
+        [AllowAnonymous]
+        [HttpGet("paged")]
+        public async Task<IActionResult> GetPaged(
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDesc = true)
+        {
+            var result = await _menuService.GetPagedAsync(page, pageSize, sortBy, sortDesc);
+            return Ok(result);
+        }
+
+        /// <summary>
         /// Gets the most popular dishes across all restaurants for the Home page.
         /// </summary>
         /// <remarks>
@@ -206,12 +221,11 @@ namespace QuickEats.API.Controllers
         // Check whether the logged in Owner owns this restaurant.
         private async Task<bool> IsOwnerOfRestaurant(int restaurantId)
         {
-            var ownerId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            var ownerIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!int.TryParse(ownerIdClaim, out var ownerId))
+                return false;
 
-            var restaurants = await _restaurantService.GetByOwnerIdAsync(ownerId);
-
-            return restaurants.Any(r => r.Id == restaurantId);
+            return await _restaurantService.IsOwnerAsync(restaurantId, ownerId);
         }
 
     }

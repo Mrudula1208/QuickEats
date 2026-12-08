@@ -1,8 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using QuickEats.API.DTos.Notification;
+using QuickEats.API.Helpers;
 using QuickEats.API.Services.Interfaces;
-using System.Security.Claims;
 
 namespace QuickEats.API.Controllers
 {
@@ -31,8 +30,8 @@ namespace QuickEats.API.Controllers
         [HttpGet]
         public async Task<IActionResult> GetMyNotifications()
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             var notifications = await _notificationService.GetByUserIdAsync(userId);
 
@@ -46,8 +45,8 @@ namespace QuickEats.API.Controllers
         [HttpGet("unread-count")]
         public async Task<IActionResult> GetUnreadCount()
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             var count = await _notificationService.GetUnreadCountAsync(userId);
 
@@ -62,8 +61,8 @@ namespace QuickEats.API.Controllers
         [HttpPut("{id}")]
         public async Task<IActionResult> MarkAsRead(int id)
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             await _notificationService.MarkAsReadAsync(userId, id);
 
@@ -77,8 +76,8 @@ namespace QuickEats.API.Controllers
         [HttpPut("mark-all")]
         public async Task<IActionResult> MarkAllAsRead()
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             await _notificationService.MarkAllAsReadAsync(userId);
 
@@ -93,8 +92,8 @@ namespace QuickEats.API.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(int id)
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             await _notificationService.DeleteAsync(userId, id);
 
@@ -108,8 +107,8 @@ namespace QuickEats.API.Controllers
         [HttpDelete("clear")]
         public async Task<IActionResult> ClearAll()
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             await _notificationService.ClearAllAsync(userId);
 

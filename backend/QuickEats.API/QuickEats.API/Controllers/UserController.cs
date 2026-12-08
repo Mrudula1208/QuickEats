@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QuickEats.API.DTos.Auth;
 using QuickEats.API.DTos.User;
+using QuickEats.API.Helpers;
 using QuickEats.API.Services.Interfaces;
 using System.Security.Claims;
 
@@ -35,6 +36,35 @@ namespace QuickEats.API.Controllers
         }
 
         /// <summary>
+        /// Gets a paged, filtered, and sorted list of registered users (Admin only).
+        /// </summary>
+        [Authorize(Roles = "Admin")]
+        [HttpGet("paged")]
+        public async Task<IActionResult> GetPaged(
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDesc = true,
+            [FromQuery] string? search = null,
+            [FromQuery] string? role = null,
+            [FromQuery] bool? isActive = null)
+        {
+            var result = await _userService.GetPagedAsync(page, pageSize, sortBy, sortDesc, search, role, isActive);
+            return Ok(result);
+        }
+
+        /// <summary>
+        /// Gets aggregate role counts across all users (Admin only).
+        /// </summary>
+        [Authorize(Roles = "Admin")]
+        [HttpGet("summary")]
+        public async Task<IActionResult> GetSummary()
+        {
+            var summary = await _userService.GetSummaryAsync();
+            return Ok(summary);
+        }
+
+        /// <summary>
         /// Gets all delivery partners with delivery stats (Admin only).
         /// </summary>
         [Authorize(Roles = "Admin")]
@@ -60,6 +90,15 @@ namespace QuickEats.API.Controllers
         [HttpPatch("{id}/toggle-status")]
         public async Task<IActionResult> ToggleUserStatus(int id)
         {
+            if (!User.TryGetUserId(out var currentAdminId))
+            {
+                return Forbid();
+            }
+            if (id == currentAdminId)
+            {
+                return BadRequest(new { message = "Admins cannot deactivate or modify status of their own account." });
+            }
+
             var isActive = await _userService.ToggleUserStatusAsync(id);
             return Ok(new { message = $"User is now {(isActive ? "Active" : "Inactive")}.", isActive });
         }
@@ -72,6 +111,15 @@ namespace QuickEats.API.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(int id)
         {
+            if (!User.TryGetUserId(out var currentAdminId))
+            {
+                return Forbid();
+            }
+            if (id == currentAdminId)
+            {
+                return BadRequest(new { message = "Admins cannot delete their own account." });
+            }
+
             await _userService.DeleteAsync(id);
             return Ok(new { message = "User deleted successfully." });
         }
@@ -83,8 +131,8 @@ namespace QuickEats.API.Controllers
         [HttpGet("me")]
         public async Task<IActionResult> GetMe()
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+                return Forbid();
 
             var user = await _userService.GetByIdAsync(userId);
             if (user == null)
@@ -94,14 +142,28 @@ namespace QuickEats.API.Controllers
         }
 
         /// <summary>
+        /// Updates the name and phone number of the currently logged in user.
+        /// </summary>
+        [HttpPut("profile")]
+        public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileDto dto)
+        {
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+                return Forbid();
+
+            await _userService.UpdateProfileAsync(userId, dto);
+
+            return Ok(new { message = "Profile updated successfully." });
+        }
+
+        /// <summary>
         /// Updates the profile image URL of the logged in user.
         /// </summary>
         /// <param name="dto">New profile image URL.</param>
         [HttpPut("profile-image")]
         public async Task<IActionResult> UpdateProfileImage([FromBody] UpdateProfileImageDto dto)
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+                return Forbid();
 
             await _userService.UpdateProfileImageUrlAsync(userId, dto.ProfileImageUrl);
 

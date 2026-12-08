@@ -23,20 +23,20 @@ export class NotificationService {
     return this.http.get<number>(`${this.apiUrl}/unread-count`);
   }
 
-  markAsRead(notificationId: number): Observable<any> {
-    return this.http.put(`${this.apiUrl}/${notificationId}`, {});
+  markAsRead(notificationId: number): Observable<string> {
+    return this.http.put(`${this.apiUrl}/${notificationId}`, {}, { responseType: 'text' });
   }
 
-  markAllAsRead(): Observable<any> {
-    return this.http.put(`${this.apiUrl}/mark-all`, {});
+  markAllAsRead(): Observable<string> {
+    return this.http.put(`${this.apiUrl}/mark-all`, {}, { responseType: 'text' });
   }
 
-  deleteNotification(notificationId: number): Observable<any> {
-    return this.http.delete(`${this.apiUrl}/${notificationId}`);
+  deleteNotification(notificationId: number): Observable<string> {
+    return this.http.delete(`${this.apiUrl}/${notificationId}`, { responseType: 'text' });
   }
 
-  clearAll(): Observable<any> {
-    return this.http.delete(`${this.apiUrl}/clear`);
+  clearAll(): Observable<string> {
+    return this.http.delete(`${this.apiUrl}/clear`, { responseType: 'text' });
   }
 
 }

@@ -8,6 +8,7 @@ import { ImageService } from '../../../core/services/image.service';
 import { Restaurant } from '../../../core/models/restaurant.model';
 import { AdminNavComponent } from '../../../shared/admin-nav/admin-nav';
 import { ToastrService } from 'ngx-toastr';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 @Component({
   selector: 'app-admin-edit-restaurant',
@@ -16,7 +17,8 @@ import { ToastrService } from 'ngx-toastr';
     CommonModule,
     FormsModule,
     RouterLink,
-    AdminNavComponent
+    AdminNavComponent,
+    ImageUrlPipe
   ],
   templateUrl: './admin-edit-restaurant.html',
   styleUrl: './admin-edit-restaurant.scss'

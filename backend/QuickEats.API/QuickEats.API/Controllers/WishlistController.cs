@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QuickEats.API.DTos.Wishlist;
+using QuickEats.API.Helpers;
 using QuickEats.API.Services.Interfaces;
-using System.Security.Claims;
 
 namespace QuickEats.API.Controllers
 {
@@ -40,8 +40,8 @@ namespace QuickEats.API.Controllers
         [HttpGet]
         public async Task<IActionResult> GetMyWishlist()
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             var items = await _wishlistService.GetByUserIdAsync(userId);
 
@@ -58,8 +58,8 @@ namespace QuickEats.API.Controllers
             CreateWishlistDto dto
         )
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             await _wishlistService.CreateAsync(userId, dto);
 
@@ -76,8 +76,8 @@ namespace QuickEats.API.Controllers
             int menuId
         )
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             await _wishlistService.DeleteByMenuAsync(userId, menuId);
 
@@ -91,8 +91,8 @@ namespace QuickEats.API.Controllers
         [HttpDelete("clear")]
         public async Task<IActionResult> Clear()
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             await _wishlistService.ClearAsync(userId);
 

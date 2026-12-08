@@ -7,11 +7,12 @@ import { CartService } from '../../../core/services/cart.service';
 import { CartItem } from '../../../core/models/cart-item.model';
 import { RestaurantService } from '../../../core/services/restaurant.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 @Component({
   selector: 'app-cart',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, ImageUrlPipe],
 
   templateUrl: './cart.html',
 
@@ -24,24 +25,24 @@ export class CartComponent {
   cartItems = signal<CartItem[]>([]);
 
   // Restaurant name of the current order.
-  restaurantName = '';
+  restaurantName = signal('');
 
   // Restaurant delivery settings.
-  deliveryCharge = 0;
-  minimumOrder = 0;
+  deliveryCharge = signal(0);
+  minimumOrder = signal(0);
 
   // Coupon code typed by the customer.
-  couponInput = '';
+  couponInput = signal('');
 
   // Message after applying a coupon.
-  couponMessage = '';
+  couponMessage = signal('');
 
   // Loading and error states for restaurant info.
-  isLoadingRestaurant = true;
-  restaurantLoadError: string | null = null;
+  isLoadingRestaurant = signal(true);
+  restaurantLoadError = signal<string | null>(null);
 
   // Applied coupon code (used to disable input while one is applied).
-  isApplyingCoupon = false;
+  isApplyingCoupon = signal(false);
 
   constructor(
     private cartService: CartService,
@@ -62,12 +63,12 @@ export class CartComponent {
     const firstItem = this.cartItems()[0];
 
     if (!firstItem) {
-      this.isLoadingRestaurant = false;
+      this.isLoadingRestaurant.set(false);
       return;
     }
 
-    this.isLoadingRestaurant = true;
-    this.restaurantLoadError = null;
+    this.isLoadingRestaurant.set(true);
+    this.restaurantLoadError.set(null);
 
     this.restaurantService
       .getRestaurantById(firstItem.menu.restaurantId)
@@ -75,9 +76,9 @@ export class CartComponent {
 
         next: (data) => {
 
-          this.restaurantName = data.name;
-          this.deliveryCharge = data.deliveryCharge;
-          this.minimumOrder = data.minimumOrder;
+          this.restaurantName.set(data.name);
+          this.deliveryCharge.set(data.deliveryCharge);
+          this.minimumOrder.set(data.minimumOrder);
 
           // Pass delivery settings to CartService.
           this.cartService.setDeliverySettings(
@@ -86,13 +87,13 @@ export class CartComponent {
             data.minimumOrder
           );
 
-          this.isLoadingRestaurant = false;
+          this.isLoadingRestaurant.set(false);
 
         },
 
         error: () => {
-          this.isLoadingRestaurant = false;
-          this.restaurantLoadError = 'Could not load the restaurant details. Delivery charges may not be accurate.';
+          this.isLoadingRestaurant.set(false);
+          this.restaurantLoadError.set('Could not load the restaurant details. Delivery charges may not be accurate.');
         }
 
       });
@@ -104,54 +105,63 @@ export class CartComponent {
   }
 
   decreaseQuantity(menuId: number): void {
+    const hadCoupon = !!this.cartService.getCouponCode();
     this.cartService.decreaseQuantity(menuId);
+    if (hadCoupon && !this.cartService.getCouponCode()) {
+      this.couponMessage.set('Applied coupon was removed because the order total no longer meets its requirements.');
+    }
   }
 
   removeItem(menuId: number): void {
+    const hadCoupon = !!this.cartService.getCouponCode();
     this.cartService.removeItem(menuId);
+    if (hadCoupon && !this.cartService.getCouponCode()) {
+      this.couponMessage.set('Applied coupon was removed because the order total no longer meets its requirements.');
+    }
   }
 
   // Empty the whole cart.
   emptyCart(): void {
     this.cartService.clearCart();
-    this.restaurantName = '';
+    this.restaurantName.set('');
   }
 
   // Apply the coupon code.
   applyCoupon(): void {
 
-    if (!this.couponInput.trim()) {
-      this.couponMessage = 'Please enter a coupon code.';
+    const code = this.couponInput().trim();
+    if (!code) {
+      this.couponMessage.set('Please enter a coupon code.');
       return;
     }
 
-    this.isApplyingCoupon = true;
-    this.couponMessage = '';
+    this.isApplyingCoupon.set(true);
+    this.couponMessage.set('');
 
     this.cartService
-      .applyCoupon(this.couponInput)
+      .applyCoupon(code)
       .subscribe({
         next: (errorMsg) => {
 
-          this.isApplyingCoupon = false;
+          this.isApplyingCoupon.set(false);
 
           if (errorMsg === '') {
 
-            this.couponMessage = '';
-            this.couponInput = '';
+            this.couponMessage.set('');
+            this.couponInput.set('');
 
           }
           else {
 
-            this.couponMessage = errorMsg;
+            this.couponMessage.set(errorMsg);
 
           }
 
         },
         error: () => {
 
-          this.isApplyingCoupon = false;
-          this.couponMessage = 'Coupon not available.';
+          this.isApplyingCoupon.set(false);
+          this.couponMessage.set('Coupon not available.');
 
         }
       });
@@ -162,7 +172,7 @@ export class CartComponent {
   removeCoupon(): void {
 
     this.cartService.removeCoupon();
-    this.couponMessage = '';
+    this.couponMessage.set('');
 
   }
 

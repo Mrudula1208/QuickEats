@@ -1,19 +1,19 @@
 import { inject, PLATFORM_ID } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { isPlatformBrowser } from '@angular/common';
+import { validateSession } from '../core/utils/jwt.util';
 
-export const authGuard: CanActivateFn = (route, state) => {
+export const authGuard: CanActivateFn = (_route, state) => {
 
   const router = inject(Router);
   const platformId = inject(PLATFORM_ID);
 
   if (!isPlatformBrowser(platformId)) {
-    return true;
+    return false;
   }
 
-  const token = localStorage.getItem('token');
-
-  if (token) {
+  const session = validateSession();
+  if (session.valid) {
     return true;
   }
 
@@ -21,28 +21,4 @@ export const authGuard: CanActivateFn = (route, state) => {
   router.navigate(['/login'], { queryParams: { returnUrl: state.url } });
   return false;
 };
-// What does this file contain? (Simple)
 
-// This file contains one function.
-
-// Its job is:
-
-// Before opening any protected page
-
-// ↓
-
-// Check Login
-
-// ↓
-
-// If Logged In
-
-// ↓
-
-// Open Page
-
-// Else
-
-// ↓
-
-// Open Login Page

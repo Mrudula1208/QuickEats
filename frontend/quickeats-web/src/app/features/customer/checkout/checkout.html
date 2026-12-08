@@ -201,11 +201,14 @@
               <div
                 class="payment-option"
                 [class.selected]="customerCheckout.paymentMethod === 'UPI'"
+                [class.disabled]="!isOnlinePaymentAvailable"
                 (click)="selectPayment('UPI')">
                 <span class="material-icons">qr_code_2</span>
                 <div class="payment-info">
                   <span class="payment-name">UPI</span>
-                  <span class="payment-desc">Google Pay, PhonePe, Paytm</span>
+                  <span class="payment-desc">
+                    {{ isOnlinePaymentAvailable ? 'Google Pay, PhonePe, Paytm' : 'Unavailable in Production (no payment gateway)' }}
+                  </span>
                 </div>
                 <span class="payment-check material-icons">
                   {{ customerCheckout.paymentMethod === 'UPI' ? 'check_circle' : 'radio_button_unchecked' }}
@@ -215,17 +218,25 @@
               <div
                 class="payment-option"
                 [class.selected]="customerCheckout.paymentMethod === 'Card'"
+                [class.disabled]="!isOnlinePaymentAvailable"
                 (click)="selectPayment('Card')">
                 <span class="material-icons">credit_card</span>
                 <div class="payment-info">
                   <span class="payment-name">Credit / Debit Card</span>
-                  <span class="payment-desc">Visa, Mastercard, RuPay</span>
+                  <span class="payment-desc">
+                    {{ isOnlinePaymentAvailable ? 'Visa, Mastercard, RuPay' : 'Unavailable in Production (no payment gateway)' }}
+                  </span>
                 </div>
                 <span class="payment-check material-icons">
                   {{ customerCheckout.paymentMethod === 'Card' ? 'check_circle' : 'radio_button_unchecked' }}
                 </span>
               </div>
             </div>
+            @if (!isOnlinePaymentAvailable) {
+              <p class="field-hint" style="margin-top: 8px; color: #5a6b7f; font-size: 13px;">
+                Online payments are disabled in Production because no payment gateway is integrated. Cash on Delivery is available.
+              </p>
+            }
           </div>
 
         </div>
@@ -314,7 +325,7 @@
 
             <button
               class="place-order-btn"
-              [disabled]="cartService.isBelowMinimumOrder() || isPlacing"
+              [disabled]="cartService.isBelowMinimumOrder() || isLoadingSettings() || isPlacing"
               (click)="placeOrder()">
               @if (isPlacing) {
                 <span class="material-icons spinning">sync</span>

@@ -250,3 +250,47 @@ $radius-full: 9999px;
     &:hover { background: #FEE2E2; }
   }
 }
+
+@media (max-width: 768px) {
+  .rp-container {
+    padding: 0 14px;
+  }
+
+  .profile-hero-card {
+    padding: 20px 16px;
+    gap: 14px;
+
+    .hero-info {
+      min-width: 0;
+
+      .rider-name {
+        font-size: 20px;
+      }
+
+      .rider-email {
+        word-break: break-word;
+      }
+    }
+  }
+}
+
+@media (max-width: 600px) {
+  .info-card {
+    padding: 18px 16px;
+
+    .info-rows .info-row {
+      flex-wrap: wrap;
+      gap: 4px 12px;
+
+      .value {
+        word-break: break-word;
+      }
+    }
+  }
+}
+
+@media (max-width: 480px) {
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+}

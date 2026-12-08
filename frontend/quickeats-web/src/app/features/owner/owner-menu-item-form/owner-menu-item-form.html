@@ -20,7 +20,7 @@
             <div class="omf-field">
               <label>Item Name *</label>
               <input type="text" placeholder="e.g. Butter Chicken" name="name"
-                [(ngModel)]="item.name" required minlength="2" maxlength="200" #name="ngModel">
+                [(ngModel)]="item().name" required minlength="2" maxlength="200" #name="ngModel">
               @if (name.invalid && name.touched) {
                 <span class="omf-error">
                   @if (name.errors?.['required']) { Name is required }
@@ -32,21 +32,21 @@
             <div class="omf-field">
               <label>Description</label>
               <textarea placeholder="Describe this dish..." name="description"
-                [(ngModel)]="item.description" maxlength="1000" rows="3"></textarea>
+                [(ngModel)]="item().description" maxlength="1000" rows="3"></textarea>
             </div>
 
             <div class="omf-row">
               <div class="omf-field">
                 <label>Category *</label>
-                <select name="category" [(ngModel)]="item.category" required #category="ngModel">
-                  @for (cat of categories; track cat.id) {
+                <select name="category" [(ngModel)]="item().category" required #category="ngModel">
+                  @for (cat of categories(); track cat.id) {
                     <option [value]="cat.name">{{ cat.name }}</option>
                   }
                 </select>
               </div>
               <div class="omf-field">
                 <label>Price (₹) *</label>
-                <input type="number" name="price" [(ngModel)]="item.price"
+                <input type="number" name="price" [(ngModel)]="item().price"
                   required min="0.01" max="999999" #price="ngModel">
                 @if (price.invalid && price.touched) {
                   <span class="omf-error">
@@ -57,7 +57,7 @@
               </div>
               <div class="omf-field">
                 <label>Discount %</label>
-                <input type="number" name="discountPercent" [(ngModel)]="item.discountPercent"
+                <input type="number" name="discountPercent" [(ngModel)]="item().discountPercent"
                   min="0" max="100">
               </div>
             </div>
@@ -68,22 +68,22 @@
           <div class="omf-card">
             <h3><span class="material-icons">image</span> Item Image</h3>
 
-            @if (item.imageUrl && !imagePreview) {
+            @if (item().imageUrl && !imagePreview()) {
               <div class="omf-preview">
-                <img [src]="item.imageUrl" alt="Current image">
+                <img [src]="item().imageUrl | imageUrl" alt="Current image">
               </div>
             }
 
             <label class="omf-upload">
               <span class="material-icons">cloud_upload</span>
-              <span>{{ imagePreview ? 'Change Image' : 'Upload Image' }}</span>
+              <span>{{ imagePreview() ? 'Change Image' : 'Upload Image' }}</span>
               <input type="file" accept="image/jpeg,image/png,image/webp"
                 (change)="onFileSelected($event)" hidden>
             </label>
 
-            @if (imagePreview) {
+            @if (imagePreview()) {
               <div class="omf-preview">
-                <img [src]="imagePreview" alt="Preview">
+                <img [src]="imagePreview()" alt="Preview">
               </div>
             }
           </div>
@@ -93,17 +93,17 @@
 
             <div class="omf-toggles">
               <label class="omf-toggle">
-                <input type="checkbox" name="isVeg" [(ngModel)]="item.isVeg">
+                <input type="checkbox" name="isVeg" [(ngModel)]="item().isVeg">
                 <span class="omf-switch"></span>
                 <span>Veg</span>
               </label>
               <label class="omf-toggle">
-                <input type="checkbox" name="isBestseller" [(ngModel)]="item.isBestseller">
+                <input type="checkbox" name="isBestseller" [(ngModel)]="item().isBestseller">
                 <span class="omf-switch"></span>
                 <span>Bestseller</span>
               </label>
               <label class="omf-toggle">
-                <input type="checkbox" name="isAvailable" [(ngModel)]="item.isAvailable">
+                <input type="checkbox" name="isAvailable" [(ngModel)]="item().isAvailable">
                 <span class="omf-switch"></span>
                 <span>Available</span>
               </label>
@@ -115,11 +115,11 @@
 
       <div class="omf-actions">
         <a class="omf-cancel" [routerLink]="['/owner/menu', restaurantId]">Cancel</a>
-        <button class="omf-save" type="submit" [disabled]="menuForm.invalid || isSaving">
-          @if (isSaving) {
+        <button class="omf-save" type="submit" [disabled]="menuForm.invalid || isSaving()">
+          @if (isSaving()) {
             <span class="material-icons spinning">progress_activity</span>
             Saving...
-          } @else if (isUploading) {
+          } @else if (isUploading()) {
             <span class="material-icons spinning">progress_activity</span>
             Uploading...
           } @else {

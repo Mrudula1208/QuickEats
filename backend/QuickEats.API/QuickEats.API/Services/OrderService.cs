@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using QuickEats.API.Common;
 using QuickEats.API.DTos.Notification;
 using QuickEats.API.DTos.Order;
@@ -12,19 +13,44 @@ namespace QuickEats.API.Services
     {
         private readonly IOrderRepository _orderRepository;
         private readonly IMenuRepository _menuRepository;
+        private readonly IRestaurantRepository _restaurantRepository;
+        private readonly IPaymentService _paymentService;
         private readonly INotificationService _notificationService;
         private readonly ICouponRepository _couponRepository;
+        private readonly IOrderDeliveryRepository? _orderDeliveryRepository;
+        private readonly Func<TimeOnly>? _currentTimeProvider;
+
+        [ActivatorUtilitiesConstructor]
+        public OrderService(
+            IOrderRepository orderRepository,
+            IMenuRepository menuRepository,
+            IRestaurantRepository restaurantRepository,
+            IPaymentService paymentService,
+            INotificationService notificationService,
+            ICouponRepository couponRepository,
+            IOrderDeliveryRepository? orderDeliveryRepository = null)
+            : this(orderRepository, menuRepository, restaurantRepository, paymentService, notificationService, couponRepository, orderDeliveryRepository, null)
+        {
+        }
 
         public OrderService(
             IOrderRepository orderRepository,
             IMenuRepository menuRepository,
+            IRestaurantRepository restaurantRepository,
+            IPaymentService paymentService,
             INotificationService notificationService,
-            ICouponRepository couponRepository)
+            ICouponRepository couponRepository,
+            IOrderDeliveryRepository? orderDeliveryRepository,
+            Func<TimeOnly>? currentTimeProvider)
         {
             _orderRepository = orderRepository;
             _menuRepository = menuRepository;
+            _restaurantRepository = restaurantRepository;
+            _paymentService = paymentService;
             _notificationService = notificationService;
             _couponRepository = couponRepository;
+            _orderDeliveryRepository = orderDeliveryRepository;
+            _currentTimeProvider = currentTimeProvider;
         }
 
         public async Task<IEnumerable<OrderResponseDto>> GetAllAsync()
@@ -33,9 +59,15 @@ namespace QuickEats.API.Services
             return orders.Select(ToResponseDto).ToList();
         }
 
-        public async Task<PagedResult<OrderResponseDto>> GetPagedAsync(int page, int pageSize, string? sortBy, bool sortDesc)
+        public async Task<PagedResult<OrderResponseDto>> GetPagedAsync(
+            int page,
+            int pageSize,
+            string? sortBy,
+            bool sortDesc,
+            string? search = null,
+            string? status = null)
         {
-            var pagedResult = await _orderRepository.GetPagedAsync(page, pageSize, sortBy, sortDesc);
+            var pagedResult = await _orderRepository.GetPagedAsync(page, pageSize, sortBy, sortDesc, search, status);
 
             var response = pagedResult.Items.Select(ToResponseDto).ToList();
 
@@ -46,6 +78,11 @@ namespace QuickEats.API.Services
                 Page = pagedResult.Page,
                 PageSize = pagedResult.PageSize
             };
+        }
+
+        public async Task<OrderSummaryDto> GetSummaryAsync()
+        {
+            return await _orderRepository.GetSummaryAsync();
         }
 
         public async Task<OrderResponseDto?> GetByIdAsync(int id)
@@ -72,25 +109,60 @@ namespace QuickEats.API.Services
 
         public async Task<int> CreateAsync(CreateOrderDto dto, int userId)
         {
+            var restaurant = await _restaurantRepository.GetByIdAsync(dto.RestaurantId);
+            if (restaurant == null)
+            {
+                throw new NotFoundException($"Restaurant {dto.RestaurantId} not found.");
+            }
+            var now = _currentTimeProvider?.Invoke() ?? RestaurantService.GetCurrentLocalTime();
+            if (!RestaurantService.ComputeIsOpenNow(restaurant.OpeningTime, restaurant.ClosingTime, restaurant.IsActive, now))
+            {
+                throw new BadRequestException($"Restaurant \"{restaurant.Name}\" is currently closed or unavailable.");
+            }
+
+            if (dto.Items == null || dto.Items.Count == 0)
+            {
+                throw new BadRequestException("Order must contain at least one item.");
+            }
+
+            if (dto.Items.Any(i => i.Quantity <= 0))
+            {
+                throw new BadRequestException("Item quantity must be greater than 0.");
+            }
+
+            var canonicalPaymentMethod = PaymentService.NormalizePaymentMethod(dto.PaymentMethod);
+
+            var aggregatedItems = dto.Items
+                .GroupBy(i => i.MenuItemId)
+                .Select(g => new
+                {
+                    MenuItemId = g.Key,
+                    Quantity = g.Sum(x => x.Quantity)
+                })
+                .ToList();
+
             var order = new Order
             {
                 UserId = userId,
                 RestaurantId = dto.RestaurantId,
                 DeliveryAddress = dto.DeliveryAddress,
                 PhoneNumber = dto.PhoneNumber,
-                PaymentMethod = dto.PaymentMethod,
+                PaymentMethod = canonicalPaymentMethod,
                 Status = "Pending",
                 CreatedAt = DateTime.UtcNow
             };
-            decimal totalAmount = 0;
+            decimal foodTotal = 0;
+            var menuItemsById = await _menuRepository.GetByIdsAsync(aggregatedItems.Select(i => i.MenuItemId));
 
-            foreach (var item in dto.Items)
+            foreach (var item in aggregatedItems)
             {
-                // Get Menu Item
-                var menuItem =
-                    await _menuRepository.GetByIdAsync(item.MenuItemId);
+                if (item.Quantity > 100)
+                {
+                    throw new BadRequestException(
+                        $"Total quantity for menu item #{item.MenuItemId} cannot exceed 100 per order.");
+                }
 
-                if (menuItem == null)
+                if (!menuItemsById.TryGetValue(item.MenuItemId, out var menuItem))
                 {
                     throw new NotFoundException(
                         $"Menu Item {item.MenuItemId} not found.");
@@ -104,21 +176,29 @@ namespace QuickEats.API.Services
                         $"Menu Item \"{menuItem.Name}\" does not belong to the selected restaurant.");
                 }
 
-                // Apply the menu discount if any.
+                if (!menuItem.IsAvailable)
+                {
+                    throw new BadRequestException(
+                        $"Menu Item \"{menuItem.Name}\" is currently unavailable.");
+                }
+
+                // Apply the menu discount if any, rounding unit price consistently to 2 decimals.
                 decimal discountPercent = menuItem.DiscountPercent;
 
                 decimal unitPrice = menuItem.Price;
 
                 if (discountPercent > 0)
                 {
-                    unitPrice = unitPrice *
-                        (1 - discountPercent / 100);
+                    unitPrice = Math.Round(
+                        unitPrice * (1 - discountPercent / 100m),
+                        2,
+                        MidpointRounding.AwayFromZero);
                 }
 
                 decimal totalPrice =
                     unitPrice * item.Quantity;
 
-                totalAmount += totalPrice;
+                foodTotal += totalPrice;
 
                 var orderItem = new OrderItem
                 {
@@ -131,8 +211,15 @@ namespace QuickEats.API.Services
                 order.OrderItems.Add(orderItem);
             }
 
+            if (restaurant.MinimumOrder > 0 && foodTotal < restaurant.MinimumOrder)
+            {
+                throw new BadRequestException(
+                    $"Minimum order amount for \"{restaurant.Name}\" is ₹{restaurant.MinimumOrder:0.##}.");
+            }
+
             // Server-side coupon verification and discount application.
             // Recalculating the order total on the server prevents client-side price tampering.
+            decimal couponDiscount = 0;
             if (!string.IsNullOrWhiteSpace(dto.CouponCode))
             {
                 var coupon = await _couponRepository.GetByCodeAsync(dto.CouponCode.Trim());
@@ -144,21 +231,39 @@ namespace QuickEats.API.Services
                 {
                     throw new BadRequestException($"Coupon \"{dto.CouponCode}\" is inactive.");
                 }
-                if (coupon.ExpiryDate <= DateTime.UtcNow)
+                var couponExpiryUtc = coupon.ExpiryDate.Kind switch
+                {
+                    DateTimeKind.Utc => coupon.ExpiryDate,
+                    DateTimeKind.Local => coupon.ExpiryDate.ToUniversalTime(),
+                    _ => DateTime.SpecifyKind(coupon.ExpiryDate, DateTimeKind.Utc)
+                };
+                if (couponExpiryUtc <= DateTime.UtcNow)
                 {
                     throw new BadRequestException($"Coupon \"{dto.CouponCode}\" has expired.");
                 }
-                if (totalAmount < coupon.MinimumOrderAmount)
+                if (foodTotal < coupon.MinimumOrderAmount)
                 {
                     throw new BadRequestException(
                         $"Coupon \"{dto.CouponCode}\" requires a minimum order amount of {coupon.MinimumOrderAmount:C}.");
                 }
+                if (coupon.DiscountAmount >= foodTotal)
+                {
+                    throw new BadRequestException(
+                        $"Coupon \"{dto.CouponCode}\" discount cannot be greater than or equal to the order food total.");
+                }
 
-                totalAmount = Math.Max(0, totalAmount - coupon.DiscountAmount);
+                couponDiscount = coupon.DiscountAmount;
             }
 
+            const decimal gstRate = 0.05m;
+            const decimal platformFee = 10m;
+            const decimal freeDeliveryThreshold = 500m;
+
+            decimal gstAmount = Math.Round(foodTotal * gstRate, 2, MidpointRounding.AwayFromZero);
+            decimal deliveryFee = foodTotal >= freeDeliveryThreshold ? 0m : restaurant.DeliveryCharge;
+
             // Enforce the server-calculated total. Client-supplied TotalAmount is ignored for security.
-            order.TotalAmount = totalAmount;
+            order.TotalAmount = Math.Max(0m, foodTotal + gstAmount + platformFee + deliveryFee - couponDiscount);
             await _orderRepository.AddAsync(order);
             await _orderRepository.SaveChangesAsync();
 
@@ -183,6 +288,7 @@ namespace QuickEats.API.Services
             }
 
             ValidateStatusTransition(order.Status, normalizedStatus);
+            await EnsureOnlineOrderPaidBeforeFulfillmentAsync(order, normalizedStatus, _paymentService);
 
             order.Status = normalizedStatus;
 
@@ -190,6 +296,12 @@ namespace QuickEats.API.Services
             {
                 order.CancelledBy = "Owner";
                 order.CancelledAt = DateTime.UtcNow;
+                await SyncOrderCancellationAsync(order);
+            }
+
+            if (string.Equals(normalizedStatus, "Delivered", StringComparison.OrdinalIgnoreCase))
+            {
+                await _paymentService.SettlePendingCodPaymentAsync(order.Id, saveChanges: false);
             }
 
             _orderRepository.Update(order);
@@ -239,16 +351,23 @@ namespace QuickEats.API.Services
                     $"Admin override from \"{previousStatus}\" to \"{normalizedStatus}\" is not permitted.");
             }
 
+            await EnsureOnlineOrderPaidBeforeFulfillmentAsync(order, normalizedStatus, _paymentService);
+
             order.Status = normalizedStatus;
 
             if (string.Equals(normalizedStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
             {
                 order.CancelledBy = "Admin";
                 order.CancelledAt = DateTime.UtcNow;
+                await SyncOrderCancellationAsync(order);
+            }
+
+            if (string.Equals(normalizedStatus, "Delivered", StringComparison.OrdinalIgnoreCase))
+            {
+                await _paymentService.SettlePendingCodPaymentAsync(order.Id, saveChanges: false);
             }
 
             _orderRepository.Update(order);
-            await _orderRepository.SaveChangesAsync();
 
             // Audit log: who, what, why, when.
             await _orderRepository.AddAdminOverrideAsync(new AdminOrderOverride
@@ -297,8 +416,8 @@ namespace QuickEats.API.Services
             order.Status = "Cancelled";
             order.CancelledBy = "Admin";
             order.CancelledAt = DateTime.UtcNow;
+            await SyncOrderCancellationAsync(order);
             _orderRepository.Update(order);
-            await _orderRepository.SaveChangesAsync();
 
             await _orderRepository.AddAdminOverrideAsync(new AdminOrderOverride
             {
@@ -319,6 +438,37 @@ namespace QuickEats.API.Services
             };
 
             await _notificationService.CreateAsync(notification);
+        }
+
+        internal static async Task EnsureOnlineOrderPaidBeforeFulfillmentAsync(
+            Order order,
+            string targetStatus,
+            IPaymentService paymentService)
+        {
+            if (string.Equals(targetStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            if (string.Equals(order.PaymentMethod, "Cash On Delivery", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            bool hasSuccessPayment = order.Payments?.Any(p =>
+                string.Equals(p.PaymentStatus, "Success", StringComparison.OrdinalIgnoreCase)) == true;
+
+            if (!hasSuccessPayment)
+            {
+                var activePayment = await paymentService.GetByOrderIdAsync(order.Id);
+                hasSuccessPayment = string.Equals(activePayment?.PaymentStatus, "Success", StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (!hasSuccessPayment)
+            {
+                throw new BadRequestException(
+                    $"Cannot advance {order.PaymentMethod} order #{order.Id} to \"{targetStatus}\" while payment is not completed (Success).");
+            }
         }
 
         public static string NormalizeStatus(string? status)
@@ -446,6 +596,7 @@ namespace QuickEats.API.Services
             order.Status = "Cancelled";
             order.CancelledBy = "Customer";
             order.CancelledAt = DateTime.UtcNow;
+            await SyncOrderCancellationAsync(order);
             _orderRepository.Update(order);
             await _orderRepository.SaveChangesAsync();
 
@@ -458,6 +609,33 @@ namespace QuickEats.API.Services
             };
 
             await _notificationService.CreateAsync(notification);
+        }
+
+        private async Task SyncOrderCancellationAsync(Order order)
+        {
+            await _paymentService.HandleOrderCancellationAsync(order.Id, saveChanges: false);
+
+            var activeDeliveries = order.OrderDeliveries?
+                .Where(d => !string.Equals(d.DeliveryStatus, "Delivered", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(d.DeliveryStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+                .ToList() ?? new List<OrderDelivery>();
+
+            if (activeDeliveries.Count == 0 && _orderDeliveryRepository != null)
+            {
+                var delivery = await _orderDeliveryRepository.GetByOrderIdAsync(order.Id);
+                if (delivery != null &&
+                    !string.Equals(delivery.DeliveryStatus, "Delivered", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(delivery.DeliveryStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+                {
+                    activeDeliveries.Add(delivery);
+                }
+            }
+
+            foreach (var delivery in activeDeliveries)
+            {
+                delivery.DeliveryStatus = "Cancelled";
+                _orderDeliveryRepository?.Update(delivery);
+            }
         }
 
         public async Task DeleteAsync(int id)
@@ -476,7 +654,12 @@ namespace QuickEats.API.Services
         internal static OrderResponseDto ToResponseDto(Order order)
         {
             var delivery = order.OrderDeliveries?.FirstOrDefault();
-            var payment = order.Payments?.FirstOrDefault();
+            var payment = order.Payments?
+                .OrderByDescending(p => string.Equals(p.PaymentStatus, "Success", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(p => string.Equals(p.PaymentStatus, "Refund Pending", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(p => string.Equals(p.PaymentStatus, "Pending", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(p => p.Id)
+                .FirstOrDefault();
 
             return new OrderResponseDto
             {

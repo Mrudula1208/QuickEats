@@ -61,7 +61,7 @@
         @for (item of filteredItems(); track item.id) {
           <div class="om-card" [class.out-of-stock]="!item.isAvailable">
             <div class="om-card-img">
-              <img [src]="item.imageUrl || ''" [alt]="item.name" (error)="$any($event.target).src='assets/images/no-image.svg'">
+              <img [src]="(item.imageUrl | imageUrl) || ''" [alt]="item.name" (error)="$any($event.target).src='assets/images/no-image.svg'">
               <div class="om-card-badges">
                 @if (item.isVeg) {
                   <span class="badge veg">Veg</span>

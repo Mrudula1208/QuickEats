@@ -1,4 +1,4 @@
-﻿using QuickEats.API.DTOs;
+using QuickEats.API.DTOs;
 using QuickEats.API.Repositories.Interfaces;
 using QuickEats.API.Services.Interfaces;
 
@@ -36,6 +36,11 @@ namespace QuickEats.API.Services
         public async Task<DashboardDto> GetOwnerDashboardAsync(int ownerId)
         {
             return await _dashboardRepository.GetOwnerDashboardAsync(ownerId);
+        }
+
+        public async Task<AdminDashboardOverviewDto> GetAdminOverviewAsync()
+        {
+            return await _dashboardRepository.GetAdminOverviewAsync();
         }
     }
 }

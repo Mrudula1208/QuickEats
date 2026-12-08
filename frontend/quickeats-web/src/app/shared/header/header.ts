@@ -16,13 +16,12 @@ import { Subscription, filter } from 'rxjs';
 })
 export class HeaderComponent implements OnInit, OnDestroy {
 
-  isLoggedIn = false;
-  userName = '';
-  isCustomer = false;
+  isLoggedIn = signal(false);
+  userName = signal('');
+  isCustomer = signal(false);
   mobileMenuOpen = false;
-  cartCount = 0;
-  unreadCount = 0;
-  isHomePage = false;
+  unreadCount = signal(0);
+  isHomePage = signal(false);
   searchQuery = '';
 
   private routerSub?: Subscription;
@@ -38,8 +37,6 @@ export class HeaderComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.cartCount = this.cartService.cartItems().length;
-
     this.routerSub = this.router.events
       .pipe(filter(e => e instanceof NavigationEnd))
       .subscribe(() => {
@@ -53,23 +50,27 @@ export class HeaderComponent implements OnInit, OnDestroy {
   }
 
   private checkAuth(): void {
-    this.isLoggedIn = this.authService.isLoggedIn();
-    if (this.isLoggedIn) {
-      this.userName = localStorage.getItem('name') || '';
-      this.isCustomer = this.authService.getRole() === 'Customer';
+    const loggedIn = this.authService.isLoggedIn();
+    this.isLoggedIn.set(loggedIn);
+    if (loggedIn) {
+      const name = typeof localStorage !== 'undefined' ? (localStorage.getItem('name') || '') : '';
+      this.userName.set(name);
+      this.isCustomer.set(this.authService.getRole() === 'Customer');
       this.loadUnreadCount();
     } else {
-      this.isCustomer = false;
+      this.userName.set('');
+      this.isCustomer.set(false);
+      this.unreadCount.set(0);
     }
   }
 
   private checkRoute(): void {
-    this.isHomePage = this.router.url === '/' || this.router.url === '/landing/page';
+    this.isHomePage.set(this.router.url === '/' || this.router.url === '/landing/page');
   }
 
   loadUnreadCount(): void {
     this.notificationService.getUnreadCount().subscribe({
-      next: (count: number) => { this.unreadCount = count; },
+      next: (count: number) => { this.unreadCount.set(count); },
       error: () => {}
     });
   }
@@ -88,9 +89,10 @@ export class HeaderComponent implements OnInit, OnDestroy {
 
   logout(): void {
     this.authService.logout();
-    this.isLoggedIn = false;
-    this.userName = '';
-    this.isCustomer = false;
+    this.isLoggedIn.set(false);
+    this.userName.set('');
+    this.isCustomer.set(false);
+    this.unreadCount.set(0);
     this.closeMobileMenu();
     this.router.navigate(['/']);
   }

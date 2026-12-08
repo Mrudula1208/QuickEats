@@ -5,11 +5,12 @@ import { OwnerNavComponent } from '../../../shared/owner-nav/owner-nav';
 import { RestaurantService } from '../../../core/services/restaurant.service';
 import { Restaurant } from '../../../core/models/restaurant.model';
 import { ToastrService } from 'ngx-toastr';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 @Component({
   selector: 'app-owner-restaurants',
   standalone: true,
-  imports: [CommonModule, RouterLink, OwnerNavComponent],
+  imports: [CommonModule, RouterLink, OwnerNavComponent, ImageUrlPipe],
   templateUrl: './owner-restaurants.html',
   styleUrl: './owner-restaurants.scss'
 })

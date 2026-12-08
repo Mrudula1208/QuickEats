@@ -30,13 +30,20 @@ namespace QuickEats.API.Services
 
         public async Task<IEnumerable<FavoriteResponseDto>> GetByUserIdAsync(int userId)
         {
-            var favorites = await _favoriteRepository.GetByUserIdAsync(userId);
+            var favorites = (await _favoriteRepository.GetByUserIdAsync(userId)).ToList();
+            if (favorites.Count == 0)
+            {
+                return new List<FavoriteResponseDto>();
+            }
+
+            var restaurantsById = await _restaurantRepository.GetByIdsAsync(
+                favorites.Select(f => f.RestaurantId));
 
             var response = new List<FavoriteResponseDto>();
 
             foreach (var favorite in favorites)
             {
-                var restaurant = await _restaurantRepository.GetByIdAsync(favorite.RestaurantId);
+                restaurantsById.TryGetValue(favorite.RestaurantId, out var restaurant);
 
                 response.Add(new FavoriteResponseDto
                 {

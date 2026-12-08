@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, RouterLink } from '@angular/router';
 import { Login } from '../../../core/models/login.model';
 import { AuthService } from '../../../core/services/auth.service';
+import { getRoleFromToken, isSafeReturnUrl } from '../../../core/utils/jwt.util';
 import { ToastrService } from 'ngx-toastr';
 
 @Component({
@@ -52,23 +53,18 @@ export class LoginComponent {
 
     this.authService.login(this.loginUser).subscribe({
       next: (response) => {
-        localStorage.setItem('token', response.token);
-        localStorage.setItem('userId', String(response.id));
-        localStorage.setItem('name', response.name);
-        localStorage.setItem('email', response.email);
-        localStorage.setItem('role', response.role);
-        localStorage.setItem('profileImageUrl', response.profileImageUrl || '');
+        this.authService.setSession(response);
 
         this.isLoading.set(false);
         this.toastr.success('Login Successful', 'Welcome Back');
 
-        const role = response.role;
+        const role = getRoleFromToken(response.token) || response.role;
 
         // Only customers should be redirected to a protected page they were trying to reach.
         if (role === 'Customer') {
           const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-          if (returnUrl && this.isSafeReturnUrl(returnUrl)) {
-            this.router.navigateByUrl(returnUrl);
+          if (isSafeReturnUrl(returnUrl)) {
+            this.router.navigateByUrl(returnUrl!.trim());
             return;
           }
         }
@@ -111,9 +107,5 @@ export class LoginComponent {
 
   private isValidEmail(email: string): boolean {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-  }
-
-  private isSafeReturnUrl(url: string): boolean {
-    return !url.startsWith('http') && !url.startsWith('//') && url.startsWith('/');
   }
 }

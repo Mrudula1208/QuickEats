@@ -17,18 +17,46 @@ namespace QuickEats.API.Repositories
 
         public async Task<List<User>> GetAllAsync()
         {
-            return await _context.Users.ToListAsync();
+            return await _context.Users
+                .AsNoTracking()
+                .ToListAsync();
         }
 
-        public async Task<PagedResult<User>> GetPagedAsync(int page, int pageSize, string? sortBy, bool sortDesc)
+        public async Task<PagedResult<User>> GetPagedAsync(int page, int pageSize, string? sortBy, bool sortDesc, string? search = null, string? role = null, bool? isActive = null)
         {
-            var query = _context.Users.AsQueryable();
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
+            var query = _context.Users
+                .AsNoTracking()
+                .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(role) && !string.Equals(role.Trim(), "All", StringComparison.OrdinalIgnoreCase))
+            {
+                var normalizedRole = role.Trim().ToLower();
+                query = query.Where(u => u.Role.ToLower() == normalizedRole);
+            }
+
+            if (isActive.HasValue)
+            {
+                query = query.Where(u => u.IsActive == isActive.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim().ToLower();
+                query = query.Where(u =>
+                    u.Name.ToLower().Contains(term) ||
+                    u.Email.ToLower().Contains(term) ||
+                    (u.PhoneNumber != null && u.PhoneNumber.ToLower().Contains(term)));
+            }
 
             query = sortBy?.ToLower() switch
             {
                 "name" => sortDesc ? query.OrderByDescending(u => u.Name) : query.OrderBy(u => u.Name),
                 "email" => sortDesc ? query.OrderByDescending(u => u.Email) : query.OrderBy(u => u.Email),
                 "role" => sortDesc ? query.OrderByDescending(u => u.Role) : query.OrderBy(u => u.Role),
+                "isactive" => sortDesc ? query.OrderByDescending(u => u.IsActive) : query.OrderBy(u => u.IsActive),
                 "createdat" => sortDesc ? query.OrderByDescending(u => u.CreatedAt) : query.OrderBy(u => u.CreatedAt),
                 _ => query.OrderByDescending(u => u.CreatedAt)
             };
@@ -42,6 +70,28 @@ namespace QuickEats.API.Repositories
                 TotalCount = totalCount,
                 Page = page,
                 PageSize = pageSize
+            };
+        }
+
+        public async Task<UserSummaryDto> GetSummaryAsync()
+        {
+            var grouped = await _context.Users
+                .AsNoTracking()
+                .GroupBy(u => u.Role)
+                .Select(g => new { Role = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            var total = grouped.Sum(g => g.Count);
+            var customers = grouped.Where(g => string.Equals(g.Role, "Customer", StringComparison.OrdinalIgnoreCase)).Sum(g => g.Count);
+            var owners = grouped.Where(g => string.Equals(g.Role, "Owner", StringComparison.OrdinalIgnoreCase)).Sum(g => g.Count);
+            var admins = grouped.Where(g => string.Equals(g.Role, "Admin", StringComparison.OrdinalIgnoreCase)).Sum(g => g.Count);
+
+            return new UserSummaryDto
+            {
+                Total = total,
+                Customers = customers,
+                Owners = owners,
+                Admins = admins
             };
         }
 
@@ -63,33 +113,38 @@ namespace QuickEats.API.Repositories
                     PhoneNumber = u.PhoneNumber,
                     ProfileImageUrl = u.ProfileImageUrl,
                     IsActive = u.IsActive,
-                    ActiveDeliveriesCount = _context.OrderDeliveries.Count(d => d.DeliveryPartnerId == u.Id && d.DeliveryStatus != "Delivered"),
+                    ActiveDeliveriesCount = _context.OrderDeliveries.Count(d =>
+                        d.DeliveryPartnerId == u.Id &&
+                        d.DeliveryStatus != "Delivered" &&
+                        d.DeliveryStatus != "Cancelled" &&
+                        (d.Order == null || d.Order.Status != "Cancelled")),
                     CompletedDeliveriesCount = _context.OrderDeliveries.Count(d => d.DeliveryPartnerId == u.Id && d.DeliveryStatus == "Delivered"),
                     CreatedAt = u.CreatedAt
                 })
                 .ToListAsync();
         }
 
-        public async Task AddAsync(User user)
+        public Task AddAsync(User user)
         {
             _context.Users.Add(user);
-            await Task.CompletedTask;
+            return Task.CompletedTask;
         }
 
-        public async Task <User ?> GetByIdAsync(int id)
+        public async Task<User?> GetByIdAsync(int id)
         {
-            return await _context.Users.FirstOrDefaultAsync(u=>u.Id==id);
+            return await _context.Users.FirstOrDefaultAsync(u => u.Id == id);
         }
-        public async Task UpdateAsync(User user)
+
+        public Task UpdateAsync(User user)
         {
             _context.Users.Update(user);
-            await Task.CompletedTask;
+            return Task.CompletedTask;
         }
 
-        public async Task DeleteAsync(User user)
+        public Task DeleteAsync(User user)
         {
             _context.Users.Remove(user);
-            await Task.CompletedTask;
+            return Task.CompletedTask;
         }
         public async Task SaveChangesAsync()
         {

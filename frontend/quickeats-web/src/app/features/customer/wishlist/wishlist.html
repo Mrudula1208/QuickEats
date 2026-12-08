@@ -38,7 +38,7 @@
 
             <!-- Image -->
             <div class="card-img">
-              <img [src]="item.imageUrl" [alt]="item.foodName" loading="lazy">
+              <img [src]="item.imageUrl | imageUrl" [alt]="item.foodName" loading="lazy">
               <button class="remove-btn" (click)="removeItem(item.menuId)" title="Remove from wishlist">
                 <span class="material-icons">favorite</span>
               </button>

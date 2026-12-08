@@ -8,11 +8,12 @@ import { UserModel } from '../../../core/models/user.model';
 import { ToastrService } from 'ngx-toastr';
 import { Router } from '@angular/router';
 import { ImageService } from '../../../core/services/image.service';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 @Component({
   selector: 'app-owner-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule, OwnerNavComponent],
+  imports: [CommonModule, FormsModule, OwnerNavComponent, ImageUrlPipe],
   templateUrl: './owner-profile.html',
   styleUrl: './owner-profile.scss'
 })

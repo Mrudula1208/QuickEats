@@ -70,9 +70,13 @@ namespace QuickEats.API.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
 
                     b.ToTable("Categories");
 
@@ -124,7 +128,8 @@ namespace QuickEats.API.Migrations
 
                     b.Property<string>("Code")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<string>("Description")
                         .IsRequired()
@@ -145,6 +150,9 @@ namespace QuickEats.API.Migrations
                         .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
 
                     b.ToTable("Coupons");
                 });
@@ -167,6 +175,11 @@ namespace QuickEats.API.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RestaurantId");
+
+                    b.HasIndex("UserId", "RestaurantId")
+                        .IsUnique();
 
                     b.ToTable("Favorites");
                 });
@@ -249,6 +262,8 @@ namespace QuickEats.API.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("UserId");
+
                     b.ToTable("Notifications");
                 });
 
@@ -273,9 +288,6 @@ namespace QuickEats.API.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int?>("MenuItemId")
-                        .HasColumnType("int");
-
                     b.Property<string>("PaymentMethod")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -299,8 +311,6 @@ namespace QuickEats.API.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("MenuItemId");
 
                     b.HasIndex("RestaurantId");
 
@@ -340,7 +350,8 @@ namespace QuickEats.API.Migrations
 
                     b.HasIndex("DeliveryPartnerId");
 
-                    b.HasIndex("OrderId");
+                    b.HasIndex("OrderId")
+                        .IsUnique();
 
                     b.ToTable("OrderDeliveries");
                 });
@@ -403,11 +414,14 @@ namespace QuickEats.API.Migrations
 
                     b.Property<string>("PaymentStatus")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrderId");
+                    b.HasIndex("OrderId")
+                        .IsUnique()
+                        .HasFilter("[PaymentStatus] <> 'Failed'");
 
                     b.ToTable("Payments");
                 });
@@ -540,9 +554,10 @@ namespace QuickEats.API.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CustomerId");
-
                     b.HasIndex("RestaurantId");
+
+                    b.HasIndex("CustomerId", "RestaurantId")
+                        .IsUnique();
 
                     b.ToTable("Reviews");
                 });
@@ -599,6 +614,8 @@ namespace QuickEats.API.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("UserId");
+
                     b.ToTable("SavedAddresses");
                 });
 
@@ -615,7 +632,8 @@ namespace QuickEats.API.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -648,6 +666,9 @@ namespace QuickEats.API.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Email")
+                        .IsUnique();
+
                     b.ToTable("Users");
                 });
 
@@ -675,6 +696,11 @@ namespace QuickEats.API.Migrations
 
                     b.HasIndex("MenuId");
 
+                    b.HasIndex("RestaurantId");
+
+                    b.HasIndex("UserId", "MenuId")
+                        .IsUnique();
+
                     b.ToTable("WishlistItems");
                 });
 
@@ -697,6 +723,21 @@ namespace QuickEats.API.Migrations
                     b.Navigation("Order");
                 });
 
+            modelBuilder.Entity("QuickEats.API.Models.Favorite", b =>
+                {
+                    b.HasOne("QuickEats.API.Models.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("QuickEats.API.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("QuickEats.API.Models.MenuItem", b =>
                 {
                     b.HasOne("QuickEats.API.Models.Restaurant", "Restaurant")
@@ -708,12 +749,17 @@ namespace QuickEats.API.Migrations
                     b.Navigation("Restaurant");
                 });
 
+            modelBuilder.Entity("QuickEats.API.Models.Notification", b =>
+                {
+                    b.HasOne("QuickEats.API.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("QuickEats.API.Models.Order", b =>
                 {
-                    b.HasOne("QuickEats.API.Models.MenuItem", null)
-                        .WithMany("Orders")
-                        .HasForeignKey("MenuItemId");
-
                     b.HasOne("QuickEats.API.Models.Restaurant", "Restaurant")
                         .WithMany()
                         .HasForeignKey("RestaurantId")
@@ -829,6 +875,15 @@ namespace QuickEats.API.Migrations
                     b.Navigation("Restaurant");
                 });
 
+            modelBuilder.Entity("QuickEats.API.Models.SavedAddress", b =>
+                {
+                    b.HasOne("QuickEats.API.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("QuickEats.API.Models.WishlistItem", b =>
                 {
                     b.HasOne("QuickEats.API.Models.MenuItem", "Menu")
@@ -837,12 +892,19 @@ namespace QuickEats.API.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("Menu");
-                });
+                    b.HasOne("QuickEats.API.Models.Restaurant", null)
+                        .WithMany()
+                        .HasForeignKey("RestaurantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
 
-            modelBuilder.Entity("QuickEats.API.Models.MenuItem", b =>
-                {
-                    b.Navigation("Orders");
+                    b.HasOne("QuickEats.API.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Menu");
                 });
 
             modelBuilder.Entity("QuickEats.API.Models.Order", b =>

@@ -13,6 +13,8 @@ namespace QuickEats.API.Services.Interfaces
 
         Task<IEnumerable<CouponResponseDto>> GetAllAsync();
 
+        Task<IEnumerable<CouponResponseDto>> GetActiveAsync();
+
         // Get one Coupon by Code.
 
         Task<CouponResponseDto?> GetByCodeAsync(string code);

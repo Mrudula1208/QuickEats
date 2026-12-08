@@ -27,8 +27,8 @@ export class FavoriteService {
   }
 
   // Remove restaurant from favorites.
-  removeFavorite(favoriteId: number): Observable<any> {
-    return this.http.delete(`${this.apiUrl}/${favoriteId}`);
+  removeFavorite(favoriteId: number): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(`${this.apiUrl}/${favoriteId}`);
   }
 
 }

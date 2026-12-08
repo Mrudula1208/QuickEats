@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using QuickEats.API.Data;
 using QuickEats.API.Models;
 using QuickEats.API.Repositories.Interfaces;
@@ -16,7 +16,9 @@ namespace QuickEats.API.Repositories
 
         public async Task<IEnumerable<RestaurantRating>> GetAllAsync()
         {
-            return await _context.RestaurantRatings.ToListAsync();
+            return await _context.RestaurantRatings
+                .AsNoTracking()
+                .ToListAsync();
         }
 
         public async Task <RestaurantRating?>GetByIdAsync(int id)
@@ -25,7 +27,14 @@ namespace QuickEats.API.Repositories
         }
         public async Task <IEnumerable<RestaurantRating>> GetByRestaurantIdAsync(int restaurantId)
         {
-            return await _context.RestaurantRatings.Where(r => r.RestaurantId == restaurantId).ToListAsync();
+            return await _context.RestaurantRatings
+                .AsNoTracking()
+                .Where(r => r.RestaurantId == restaurantId)
+                .ToListAsync();
+        }
+        public async Task<bool> HasUserRatedRestaurantAsync(int userId, int restaurantId)
+        {
+            return await _context.RestaurantRatings.AnyAsync(r => r.UserId == userId && r.RestaurantId == restaurantId);
         }
         public async Task AddAsync(RestaurantRating rating)
         {

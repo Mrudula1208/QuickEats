@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 // Controls the Add / Edit Restaurant form.
 // The same page is used for both:
 //   /owner/restaurants/new            -> Add
@@ -21,11 +21,12 @@ import { RestaurantService } from '../../../core/services/restaurant.service';
 import { ImageService } from '../../../core/services/image.service';
 import { Restaurant } from '../../../core/models/restaurant.model';
 import { ToastrService } from 'ngx-toastr';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 @Component({
   selector: 'app-owner-restaurant-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, OwnerNavComponent],
+  imports: [CommonModule, FormsModule, OwnerNavComponent, ImageUrlPipe],
   templateUrl: './owner-restaurant-form.html',
   styleUrl: './owner-restaurant-form.scss'
 })
@@ -35,7 +36,7 @@ export class OwnerRestaurantFormComponent {
   isEdit = false;
 
   // Restaurant being added or edited.
-  restaurant: Restaurant = {
+  restaurant = signal<Restaurant>({
     id: 0,
     name: '',
     description: '',
@@ -49,16 +50,16 @@ export class OwnerRestaurantFormComponent {
     createdAt: '',
     deliveryCharge: 40,
     minimumOrder: 0
-  };
+  });
 
   // File selected for upload.
   selectedFile: File | null = null;
 
   // Preview URL for selected image.
-  imagePreview: string = '';
+  imagePreview = signal('');
 
   // Is file currently uploading.
-  isUploading = false;
+  isUploading = signal(false);
 
   constructor(
     private route: ActivatedRoute,
@@ -81,7 +82,7 @@ export class OwnerRestaurantFormComponent {
         .getRestaurantById(Number(id))
         .subscribe({
           next: (data) => {
-            this.restaurant = data;
+            this.restaurant.set(data);
           },
           error: () => this.toastr.error('Failed to load restaurant')
         });
@@ -98,7 +99,7 @@ export class OwnerRestaurantFormComponent {
 
       const reader = new FileReader();
       reader.onload = () => {
-        this.imagePreview = reader.result as string;
+        this.imagePreview.set(reader.result as string);
       };
       reader.readAsDataURL(this.selectedFile);
     }
@@ -109,16 +110,16 @@ export class OwnerRestaurantFormComponent {
 
     // If a file is selected, upload it first.
     if (this.selectedFile) {
-      this.isUploading = true;
+      this.isUploading.set(true);
 
       this.imageService.uploadImage(this.selectedFile, 'restaurants').subscribe({
         next: (response) => {
-          this.restaurant.imageUrl = response.imageUrl;
-          this.isUploading = false;
+          this.restaurant.update(r => ({ ...r, imageUrl: response.imageUrl }));
+          this.isUploading.set(false);
           this.submitRestaurant();
         },
         error: () => {
-          this.isUploading = false;
+          this.isUploading.set(false);
           this.toastr.error('Failed to upload image');
         }
       });
@@ -129,11 +130,12 @@ export class OwnerRestaurantFormComponent {
   }
 
   private submitRestaurant(): void {
+    const payload = this.restaurant();
     if (this.isEdit) {
 
       // Update existing restaurant.
       this.restaurantService
-        .updateRestaurant(this.restaurant)
+        .updateRestaurant(payload)
         .subscribe({
           next: () => {
             this.toastr.success('Restaurant updated');
@@ -147,7 +149,7 @@ export class OwnerRestaurantFormComponent {
 
       // Create a new restaurant.
       this.restaurantService
-        .addRestaurant(this.restaurant)
+        .addRestaurant(payload)
         .subscribe({
           next: () => {
             this.toastr.success('Restaurant created');

@@ -72,29 +72,35 @@
         <input 
           type="text" 
           placeholder="Search by Order ID, Partner, Customer, Restaurant..." 
-          [value]="searchText()"
-          (input)="searchText.set($any($event.target).value)"
+          [ngModel]="searchText()"
+          (ngModelChange)="onSearchChange($event)"
           class="search-input"
         />
         @if (searchText()) {
-          <button class="clear-btn" (click)="searchText.set('')">
+          <button class="clear-btn" (click)="onSearchChange('')">
             <span class="material-icons">close</span>
           </button>
         }
       </div>
 
+      <select class="pagination-size-select" [ngModel]="sortBy()" (ngModelChange)="onSortChange($event)" aria-label="Sort deliveries">
+        <option value="assignedAt">Newest Assigned</option>
+        <option value="status">Delivery Status</option>
+        <option value="orderId">Order ID</option>
+      </select>
+
       <div class="ad-status-tabs">
         <button 
           class="tab-btn" 
           [class.active]="selectedStatus() === 'all'"
-          (click)="selectedStatus.set('all')">
-          All Deliveries ({{ deliveries().length }})
+          (click)="onStatusChange('all')">
+          All Deliveries ({{ stats().total }})
         </button>
         @for (status of statusList; track status) {
           <button 
             class="tab-btn" 
             [class.active]="selectedStatus().toLowerCase() === status.toLowerCase()"
-            (click)="selectedStatus.set(status)">
+            (click)="onStatusChange(status)">
             {{ status }}
           </button>
         }
@@ -122,13 +128,13 @@
     }
 
     <!-- Empty State -->
-    @else if (filteredDeliveries().length === 0) {
+    @else if (deliveries().length === 0) {
       <div class="ad-state-card">
         <span class="material-icons state-icon">local_shipping</span>
         <h3>No Deliveries Found</h3>
         <p>There are no deliveries matching your selected criteria.</p>
         @if (searchText() || selectedStatus() !== 'all') {
-          <button class="btn-secondary" (click)="searchText.set(''); selectedStatus.set('all')">
+          <button class="btn-secondary" (click)="clearFilters()">
             Clear Filters
           </button>
         }
@@ -153,7 +159,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (delivery of filteredDeliveries(); track delivery.id) {
+              @for (delivery of deliveries(); track delivery.id) {
                 <tr>
                   <!-- Delivery ID -->
                   <td>
@@ -280,6 +286,28 @@
               }
             </tbody>
           </table>
+        </div>
+
+        <div class="table-pagination-footer">
+          <span class="pagination-info">
+            Showing <strong>{{ startRecord() }}–{{ endRecord() }}</strong> of <strong>{{ totalCount() }}</strong> deliveries
+          </span>
+          <div class="pagination-actions">
+            <select class="pagination-size-select" [ngModel]="pageSize()" (ngModelChange)="onPageSizeChange($event)" aria-label="Deliveries per page">
+              <option [ngValue]="10">10 / page</option>
+              <option [ngValue]="20">20 / page</option>
+              <option [ngValue]="50">50 / page</option>
+            </select>
+            <button class="btn-pagination btn-show-all" [disabled]="currentPage() <= 1 || isLoading()" (click)="goToPage(currentPage() - 1)">
+              <span class="material-icons">chevron_left</span>
+              Previous
+            </button>
+            <span class="pagination-page-label">Page {{ currentPage() }} of {{ totalPages() }}</span>
+            <button class="btn-pagination btn-show-more" [disabled]="currentPage() >= totalPages() || isLoading()" (click)="goToPage(currentPage() + 1)">
+              Next
+              <span class="material-icons">chevron_right</span>
+            </button>
+          </div>
         </div>
       </div>
     }

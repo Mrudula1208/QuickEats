@@ -1,19 +1,15 @@
-﻿import { Component, signal, computed, OnInit } from '@angular/core';
+import { Component, signal, computed, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { AdminNavComponent } from '../../../shared/admin-nav/admin-nav';
 import { DashboardService } from '../../../core/services/dashboard.service';
-import { OrderService } from '../../../core/services/order.service';
-import { RestaurantService } from '../../../core/services/restaurant.service';
-import { UserService } from '../../../core/services/user.service';
-import { MenuService } from '../../../core/services/menu.service';
-import { DashboardModel } from '../../../core/models/dashboard.model';
+import { AdminDashboardOverview, DashboardModel } from '../../../core/models/dashboard.model';
 import { OrderModel } from '../../../core/models/order.model';
 import { Restaurant } from '../../../core/models/restaurant.model';
 import { UserModel } from '../../../core/models/user.model';
 import { MenuItem } from '../../../core/models/menu.model';
-import { ToastrService } from 'ngx-toastr';
+import { resolveImageUrl } from '../../../core/utils/image-url.util';
 
 interface TopRestaurant {
   id: number;
@@ -38,34 +34,55 @@ interface TopDish {
   templateUrl: './admin-dashboard.html',
   styleUrl: './admin-dashboard.scss'
 })
-export class AdminDashboard implements OnInit {
+export class AdminDashboard implements OnInit, OnDestroy {
   dashboard = signal<DashboardModel | null>(null);
+  overview = signal<AdminDashboardOverview | null>(null);
   orders = signal<OrderModel[]>([]);
   restaurants = signal<Restaurant[]>([]);
   users = signal<UserModel[]>([]);
   menus = signal<MenuItem[]>([]);
   isLoading = signal(true);
+  loadError = signal('');
 
-  // Derived summaries
+  totalOrdersCount = computed(() => this.overview()?.totalOrders ?? this.orders().length);
+  totalRestaurantsCount = computed(() => this.overview()?.totalRestaurants ?? this.restaurants().length);
+  totalMenusCount = computed(() => this.overview()?.totalMenus ?? this.menus().length);
+
+  // Derived summaries (aggregate overview first, signal fallback for tests)
   totalCustomers = computed(() => {
+    const ov = this.overview();
+    if (ov) return ov.totalCustomers;
     return this.users().filter(u => !u.role || u.role.toLowerCase() === 'customer').length;
   });
 
   totalOwners = computed(() => {
+    const ov = this.overview();
+    if (ov) return ov.totalOwners;
     return this.users().filter(u => u.role?.toLowerCase() === 'owner').length;
   });
 
   totalDeliveryPartners = computed(() => {
+    const ov = this.overview();
+    if (ov) return ov.totalDeliveryPartners;
     return this.users().filter(u => u.role?.toLowerCase().includes('delivery') || u.role?.toLowerCase().includes('rider')).length;
   });
 
+  private countsTowardRevenue(order: OrderModel): boolean {
+    return order.status?.toLowerCase() !== 'cancelled' &&
+      (order.paymentMethod === 'Cash On Delivery' || order.paymentStatus === 'Success');
+  }
+
   totalRevenue = computed(() => {
+    const ov = this.overview();
+    if (ov) return ov.totalRevenue;
     return this.orders()
-      .filter(o => o.status?.toLowerCase() !== 'cancelled')
+      .filter(o => this.countsTowardRevenue(o))
       .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
   });
 
   statusBreakdown = computed(() => {
+    const ov = this.overview();
+    if (ov) return ov.statusBreakdown;
     const list = this.orders();
     return {
       pending: list.filter(o => o.status?.toLowerCase() === 'pending').length,
@@ -79,10 +96,24 @@ export class AdminDashboard implements OnInit {
   });
 
   recentOrders = computed(() => {
+    const ov = this.overview();
+    if (ov) return ov.recentOrders;
     return this.orders().slice(0, 6);
   });
 
   topRestaurants = computed(() => {
+    const ov = this.overview();
+    if (ov) {
+      return ov.topRestaurants.map(r => ({
+        id: r.id,
+        name: r.name,
+        orderCount: r.orderCount,
+        revenue: r.revenue,
+        rating: r.rating || 4.5,
+        imageUrl: resolveImageUrl(r.imageUrl) || '/assets/images/restaurant-placeholder.jpg'
+      }));
+    }
+
     const ordersList = this.orders();
     const restMap = new Map<number, { count: number; revenue: number }>();
 
@@ -90,7 +121,9 @@ export class AdminDashboard implements OnInit {
       if (o.status?.toLowerCase() !== 'cancelled') {
         const cur = restMap.get(o.restaurantId) || { count: 0, revenue: 0 };
         cur.count++;
-        cur.revenue += o.totalAmount || 0;
+        if (this.countsTowardRevenue(o)) {
+          cur.revenue += o.totalAmount || 0;
+        }
         restMap.set(o.restaurantId, cur);
       }
     });
@@ -104,7 +137,7 @@ export class AdminDashboard implements OnInit {
         orderCount: stats.count,
         revenue: stats.revenue,
         rating: r.rating || 4.5,
-        imageUrl: r.imageUrl || '/assets/images/restaurant-placeholder.jpg'
+        imageUrl: resolveImageUrl(r.imageUrl) || '/assets/images/restaurant-placeholder.jpg'
       });
     });
 
@@ -112,15 +145,21 @@ export class AdminDashboard implements OnInit {
   });
 
   topDishes = computed(() => {
+    const ov = this.overview();
+    if (ov) return ov.topDishes;
+
     const itemMap = new Map<string, { count: number; revenue: number; restName: string }>();
 
     this.orders().forEach(o => {
       if (o.status?.toLowerCase() !== 'cancelled' && o.items) {
+        const includeRevenue = this.countsTowardRevenue(o);
         o.items.forEach(item => {
           const name = item.name || `Item #${item.menuItemId}`;
           const cur = itemMap.get(name) || { count: 0, revenue: 0, restName: o.restaurantName || '' };
           cur.count += item.quantity || 1;
-          cur.revenue += (item.totalPrice || item.unitPrice * item.quantity || 0);
+          if (includeRevenue) {
+            cur.revenue += (item.totalPrice || item.unitPrice * item.quantity || 0);
+          }
           itemMap.set(name, cur);
         });
       }
@@ -139,52 +178,40 @@ export class AdminDashboard implements OnInit {
     return list.sort((a, b) => b.orderCount - a.orderCount).slice(0, 5);
   });
 
+  private loadSub?: Subscription;
+
   constructor(
-    private dashboardService: DashboardService,
-    private orderService: OrderService,
-    private restaurantService: RestaurantService,
-    private userService: UserService,
-    private menuService: MenuService,
-    private toastr: ToastrService
+    private dashboardService: DashboardService
   ) {}
 
   ngOnInit(): void {
     this.loadDashboardData();
   }
 
-  loadDashboardData(): void {
-    this.isLoading.set(true);
+  ngOnDestroy(): void {
+    this.loadSub?.unsubscribe();
+  }
 
-    forkJoin({
-      dashboard: this.dashboardService.getDashboard(),
-      orders: this.orderService.getAllOrdersApi(),
-      restaurants: this.restaurantService.getRestaurants(),
-      users: this.userService.getUsers(),
-      menus: this.menuService.getMenus()
-    }).subscribe({
-      next: ({ dashboard, orders, restaurants, users, menus }) => {
-        this.dashboard.set(dashboard);
-        this.orders.set(orders || []);
-        this.restaurants.set(restaurants || []);
-        this.users.set(users || []);
-        this.menus.set(menus || []);
+  loadDashboardData(): void {
+    this.loadSub?.unsubscribe();
+    this.isLoading.set(true);
+    this.loadError.set('');
+
+    this.loadSub = this.dashboardService.getAdminOverview().subscribe({
+      next: (ov) => {
+        this.overview.set(ov);
+        this.dashboard.set({
+          totalRestaurants: ov.totalRestaurants,
+          totalMenus: ov.totalMenus,
+          totalOrders: ov.totalOrders,
+          totalUsers: ov.totalUsers,
+          totalRevenue: ov.totalRevenue
+        });
         this.isLoading.set(false);
       },
       error: () => {
-        // Graceful fallback for individual endpoint failures
-        this.orderService.getAllOrdersApi().subscribe({
-          next: (o) => this.orders.set(o || []),
-          error: () => {}
-        });
-        this.restaurantService.getRestaurants().subscribe({
-          next: (r) => this.restaurants.set(r || []),
-          error: () => {}
-        });
-        this.userService.getUsers().subscribe({
-          next: (u) => this.users.set(u || []),
-          error: () => {}
-        });
         this.isLoading.set(false);
+        this.loadError.set('Could not load dashboard overview from server.');
       }
     });
   }

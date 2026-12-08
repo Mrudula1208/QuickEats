@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QuickEats.API.DTos.SavedAddress;
+using QuickEats.API.Helpers;
 using QuickEats.API.Services.Interfaces;
 using System.Security.Claims;
 
@@ -40,8 +41,8 @@ namespace QuickEats.API.Controllers
         [HttpGet]
         public async Task<IActionResult> GetMyAddresses()
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             var addresses = await _addressService.GetByUserIdAsync(userId);
 
@@ -58,12 +59,32 @@ namespace QuickEats.API.Controllers
             CreateAddressDto dto
         )
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+                return Forbid();
 
             await _addressService.CreateAsync(userId, dto);
 
             return Ok("Address saved successfully.");
+        }
+
+        /// <summary>
+        /// Updates an existing saved address owned by the logged in user.
+        /// </summary>
+        /// <param name="id">Address id.</param>
+        /// <param name="dto">Updated address details.</param>
+
+        [HttpPut("{id}")]
+        public async Task<IActionResult> Update(
+            int id,
+            CreateAddressDto dto
+        )
+        {
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+                return Forbid();
+
+            await _addressService.UpdateAsync(userId, id, dto);
+
+            return Ok("Address updated successfully.");
         }
 
         /// <summary>
@@ -76,8 +97,8 @@ namespace QuickEats.API.Controllers
             int id
         )
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             await _addressService.DeleteAsync(userId, id);
 
@@ -94,8 +115,8 @@ namespace QuickEats.API.Controllers
             int id
         )
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             await _addressService.SetDefaultAsync(userId, id);
 

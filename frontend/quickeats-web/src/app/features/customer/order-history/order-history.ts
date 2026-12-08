@@ -1,4 +1,4 @@
-﻿import { Component, signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { OrderModel } from '../../../core/models/order.model';
@@ -6,6 +6,7 @@ import { OrderService } from '../../../core/services/order.service';
 import { MenuService } from '../../../core/services/menu.service';
 import { RestaurantService } from '../../../core/services/restaurant.service';
 import { CartService } from '../../../core/services/cart.service';
+import { AuthService } from '../../../core/services/auth.service';
 import { ToastrService } from 'ngx-toastr';
 
 @Component({
@@ -32,6 +33,7 @@ export class OrderHistoryComponent {
     private menuService: MenuService,
     private restaurantService: RestaurantService,
     private cartService: CartService,
+    private authService: AuthService,
     private router: Router,
     private toastr: ToastrService
   ) {
@@ -41,7 +43,16 @@ export class OrderHistoryComponent {
   loadOrders(): void {
     this.isLoading.set(true);
     this.loadError.set(null);
-    const userId = Number(localStorage.getItem('userId') || 1);
+    const rawUserId = typeof localStorage !== 'undefined' ? localStorage.getItem('userId') : null;
+    const userId = rawUserId ? Number(rawUserId) : NaN;
+
+    if (!Number.isInteger(userId) || userId <= 0) {
+      this.isLoading.set(false);
+      this.loadError.set('Unable to verify your user session. Please login again.');
+      this.authService.logout();
+      this.router.navigate(['/login']);
+      return;
+    }
 
     this.orderService.getUserOrders(userId).subscribe({
       next: (data) => {

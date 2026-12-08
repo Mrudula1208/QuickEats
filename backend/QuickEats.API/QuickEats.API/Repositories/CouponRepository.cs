@@ -27,6 +27,7 @@ namespace QuickEats.API.Repositories
         public async Task<IEnumerable<Coupon>> GetAllAsync()
         {
             return await _context.Coupons
+                .AsNoTracking()
                 .ToListAsync();
         }
 

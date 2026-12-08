@@ -204,6 +204,30 @@ input, textarea {
   .material-icons {
     font-size: 18px;
   }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+}
+
+.pagination-page-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--qe-dark-500);
+  padding: 0 6px;
+}
+
+.pagination-size-select {
+  padding: 7px 10px;
+  border-radius: var(--qe-radius-sm);
+  border: 1.5px solid var(--qe-border);
+  font-family: var(--qe-font-body);
+  font-size: 13px;
+  color: var(--qe-dark);
+  background: var(--qe-white);
+  cursor: pointer;
 }
 
 .btn-show-more {

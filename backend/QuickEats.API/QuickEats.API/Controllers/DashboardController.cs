@@ -1,7 +1,7 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using QuickEats.API.Helpers;
 using QuickEats.API.Services.Interfaces;
-using System.Security.Claims;
 
 namespace QuickEats.API.Controllers
 {
@@ -40,17 +40,35 @@ namespace QuickEats.API.Controllers
         {
             if (User.IsInRole("Owner"))
             {
-                var ownerId = int.Parse(
-                    User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+                if (!User.TryGetUserId(out var ownerId))
+                {
+                    return Forbid();
+                }
 
                 var dashboard = await _dashboardService.GetOwnerDashboardAsync(ownerId);
                 return Ok(dashboard);
             }
 
-            // Admin gets full platform data.
-            var adminDashboard = await _dashboardService.GetDashboardAsync();
-            return Ok(adminDashboard);
+            if (User.IsInRole("Admin"))
+            {
+                // Admin gets full platform data.
+                var adminDashboard = await _dashboardService.GetDashboardAsync();
+                return Ok(adminDashboard);
+            }
 
+            return Forbid();
+
+        }
+
+        /// <summary>
+        /// Gets full Admin executive dashboard analytics via SQL aggregates (Admin only).
+        /// </summary>
+        [Authorize(Roles = "Admin")]
+        [HttpGet("admin-overview")]
+        public async Task<IActionResult> GetAdminOverview()
+        {
+            var overview = await _dashboardService.GetAdminOverviewAsync();
+            return Ok(overview);
         }
 
     }

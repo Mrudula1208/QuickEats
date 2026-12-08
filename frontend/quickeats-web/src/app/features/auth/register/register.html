@@ -36,19 +36,10 @@
             <span class="material-icons role-icon">restaurant</span>
             <span class="role-title">Owner</span>
           </label>
-
-          <label class="role-option" [class.active]="user.role === 'DeliveryPartner'">
-            <input type="radio" name="role" value="DeliveryPartner" [(ngModel)]="user.role">
-            <span class="material-icons role-icon">two_wheeler</span>
-            <span class="role-title">Delivery</span>
-          </label>
-
-          <label class="role-option" [class.active]="user.role === 'Admin'">
-            <input type="radio" name="role" value="Admin" [(ngModel)]="user.role">
-            <span class="material-icons role-icon">admin_panel_settings</span>
-            <span class="role-title">Admin</span>
-          </label>
         </div>
+        @if (user.role === 'Owner') {
+          <p class="field-hint">Restaurant Owner accounts require Admin approval before you can sign in.</p>
+        }
       </div>
 
       <!-- Full Name -->

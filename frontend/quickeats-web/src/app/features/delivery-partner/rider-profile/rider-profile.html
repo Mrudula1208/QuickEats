@@ -14,18 +14,6 @@
       <h1 class="rider-name">{{ riderName() }}</h1>
       <p class="rider-email">{{ riderEmail() }}</p>
     </div>
-
-    <div class="hero-actions">
-      <button 
-        type="button" 
-        class="availability-toggle-btn"
-        [class.online]="isAvailable()"
-        [class.offline]="!isAvailable()"
-        (click)="toggleAvailability()">
-        <span class="dot"></span>
-        <span>{{ isAvailable() ? 'Status: Online' : 'Status: Offline' }}</span>
-      </button>
-    </div>
   </div>
 
   <!-- Performance Stats -->

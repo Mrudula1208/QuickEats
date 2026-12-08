@@ -12,6 +12,7 @@ import { Restaurant } from '../../../core/models/restaurant.model';
 import { Category } from '../../../core/models/category.model';
 import { AdminNavComponent } from '../../../shared/admin-nav/admin-nav';
 import { ToastrService } from 'ngx-toastr';
+import { resolveImageUrl } from '../../../core/utils/image-url.util';
 
 @Component({
   selector: 'app-admin-edit-menu',
@@ -87,7 +88,7 @@ export class AdminEditMenu implements OnInit {
         this.categories.set(categories || []);
 
         if (menu.imageUrl) {
-          this.imagePreview.set(menu.imageUrl);
+          this.imagePreview.set(resolveImageUrl(menu.imageUrl));
         }
 
         this.isLoading.set(false);

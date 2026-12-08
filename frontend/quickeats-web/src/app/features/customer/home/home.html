@@ -155,7 +155,7 @@
           @for (restaurant of featuredRestaurants(); track trackByRestaurantId($index, restaurant)) {
             <a class="restaurant-card" [routerLink]="['/restaurants', restaurant.id]">
               <div class="restaurant-card-img">
-                <img [src]="restaurant.imageUrl || 'assets/images/restaurants/dominos.jpg'"
+                <img [src]="(restaurant.imageUrl | imageUrl) || 'assets/images/restaurants/dominos.jpg'"
                      (error)="onImageError($event, 'assets/images/restaurants/dominos.jpg')"
                      [alt]="restaurant.name" loading="lazy">
                 <span class="featured-badge">
@@ -273,7 +273,7 @@
           @for (dish of trendingDishes(); track trackByMenuId($index, dish)) {
             <div class="dish-card">
               <a class="dish-card-img" [routerLink]="['/restaurants', dish.restaurantId]">
-                <img [src]="dish.imageUrl || 'assets/images/menu/cheese-pizza.png'"
+                <img [src]="(dish.imageUrl | imageUrl) || 'assets/images/menu/cheese-pizza.png'"
                      (error)="onImageError($event, 'assets/images/menu/cheese-pizza.png')"
                      [alt]="dish.name" loading="lazy">
                 @if (dish.discountPercent > 0) {
@@ -460,7 +460,7 @@
             <div class="review-card">
               @if (review.restaurantImageUrl) {
                 <div class="review-card-media">
-                  <img [src]="review.restaurantImageUrl" [alt]="review.restaurantName"
+                  <img [src]="review.restaurantImageUrl | imageUrl" [alt]="review.restaurantName"
                        (error)="onImageError($event)" class="review-restaurant-img" loading="lazy">
                 </div>
               }
@@ -468,7 +468,7 @@
               <div class="review-card-header">
                 <div class="review-avatar">
                   @if (review.customerProfileImageUrl) {
-                    <img [src]="review.customerProfileImageUrl" [alt]="review.customerName"
+                    <img [src]="review.customerProfileImageUrl | imageUrl" [alt]="review.customerName"
                          (error)="onAvatarError($event)" class="review-avatar-img">
                   } @else {
                     {{ getInitials(review.customerName) }}
@@ -642,7 +642,7 @@
           @for (restaurant of nearbyRestaurants(); track trackByRestaurantId($index, restaurant)) {
             <a class="restaurant-card" [routerLink]="['/restaurants', restaurant.id]">
               <div class="restaurant-card-img">
-                <img [src]="restaurant.imageUrl || 'assets/images/restaurants/dominos.jpg'"
+                <img [src]="(restaurant.imageUrl | imageUrl) || 'assets/images/restaurants/dominos.jpg'"
                      (error)="onImageError($event, 'assets/images/restaurants/dominos.jpg')"
                      [alt]="restaurant.name" loading="lazy">
                 @if (restaurant.distanceKm != null) {

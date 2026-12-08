@@ -1,8 +1,9 @@
-import { Component, signal, computed } from '@angular/core';
+import { Component, signal, computed, OnInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
 import { AdminNavComponent } from '../../../shared/admin-nav/admin-nav';
-import { UserService } from '../../../core/services/user.service';
+import { UserService, UserSummary } from '../../../core/services/user.service';
 import { UserModel } from '../../../core/models/user.model';
 import { ToastrService } from 'ngx-toastr';
 
@@ -13,92 +14,150 @@ import { ToastrService } from 'ngx-toastr';
   templateUrl: './admin-users.html',
   styleUrl: './admin-users.scss'
 })
-export class AdminUsers {
+export class AdminUsers implements OnInit, OnDestroy {
 
   users = signal<UserModel[]>([]);
+  summary = signal<UserSummary>({ total: 0, customers: 0, owners: 0, admins: 0 });
+  totalCount = signal(0);
+  currentPage = signal(1);
+  pageSize = signal(10);
+  totalPages = computed(() => Math.max(1, Math.ceil(this.totalCount() / this.pageSize())));
+
   isLoading = signal(true);
+  loadError = signal('');
   searchText = signal('');
   selectedRole = signal('All');
+  selectedStatus = signal<'all' | 'active' | 'inactive'>('all');
+  sortBy = signal<'createdAt' | 'name' | 'email' | 'role'>('createdAt');
+  sortDesc = signal(true);
   selectedUser = signal<UserModel | null>(null);
 
   roleTabs = ['All', 'Customer', 'Owner', 'Admin'];
 
-  filteredUsers = computed(() => {
-    let list = this.users();
-    const role = this.selectedRole();
-    if (role !== 'All') {
-      list = list.filter(u => u.role === role);
-    }
-    const search = this.searchText();
-    if (search) {
-      const s = search.toLowerCase();
-      list = list.filter(u =>
-        u.name.toLowerCase().includes(s) ||
-        u.email.toLowerCase().includes(s) ||
-        (u.phoneNumber ?? '').toLowerCase().includes(s)
-      );
-    }
-    return list;
+  counts = computed(() => this.summary());
+
+  startRecord = computed(() => {
+    if (this.totalCount() === 0) return 0;
+    return (this.currentPage() - 1) * this.pageSize() + 1;
   });
 
-  counts = computed(() => {
-    const all = this.users();
-    return {
-      total: all.length,
-      customers: all.filter(u => u.role === 'Customer').length,
-      owners: all.filter(u => u.role === 'Owner').length,
-      admins: all.filter(u => u.role === 'Admin').length
-    };
+  endRecord = computed(() => {
+    return Math.min(this.currentPage() * this.pageSize(), this.totalCount());
   });
 
-  // Pagination / Limit State
-  pageSize = 10;
-  visibleLimit = signal(10);
-  showAll = signal(false);
-
-  displayedUsers = computed(() => {
-    if (this.showAll()) {
-      return this.filteredUsers();
-    }
-    return this.filteredUsers().slice(0, this.visibleLimit());
-  });
-
-  hasMore = computed(() => {
-    return !this.showAll() && this.visibleLimit() < this.filteredUsers().length;
-  });
-
-  showMore(): void {
-    this.visibleLimit.update(v => v + this.pageSize);
-  }
-
-  toggleShowAll(): void {
-    if (this.showAll()) {
-      this.showAll.set(false);
-      this.visibleLimit.set(this.pageSize);
-    } else {
-      this.showAll.set(true);
-    }
-  }
+  private loadSub?: Subscription;
+  private summarySub?: Subscription;
+  private requestSeq = 0;
 
   constructor(
     private userService: UserService,
     private toastr: ToastrService
-  ) {
+  ) {}
+
+  ngOnInit(): void {
+    this.loadSummary();
     this.loadUsers();
   }
 
+  ngOnDestroy(): void {
+    this.loadSub?.unsubscribe();
+    this.summarySub?.unsubscribe();
+  }
+
+  loadSummary(): void {
+    this.summarySub?.unsubscribe();
+    this.summarySub = this.userService.getUserSummary().subscribe({
+      next: (data) => this.summary.set(data),
+      error: () => {}
+    });
+  }
+
   loadUsers(): void {
+    this.loadSub?.unsubscribe();
+    const seq = ++this.requestSeq;
     this.isLoading.set(true);
-    this.userService.getUsers().subscribe({
-      next: (data) => {
-        this.users.set(data);
+    this.loadError.set('');
+
+    const statusParam =
+      this.selectedStatus() === 'active'
+        ? true
+        : this.selectedStatus() === 'inactive'
+          ? false
+          : null;
+
+    this.loadSub = this.userService.getPagedUsers(
+      this.currentPage(),
+      this.pageSize(),
+      this.sortBy(),
+      this.sortDesc(),
+      this.searchText(),
+      this.selectedRole(),
+      statusParam
+    ).subscribe({
+      next: (res) => {
+        if (seq !== this.requestSeq) return;
+        const items = res?.items || [];
+        const total = res?.totalCount ?? 0;
+        const maxPage = Math.max(1, Math.ceil(total / this.pageSize()));
+
+        if (total > 0 && this.currentPage() > maxPage) {
+          this.currentPage.set(maxPage);
+          this.loadUsers();
+          return;
+        }
+
+        this.users.set(items);
+        this.totalCount.set(total);
         this.isLoading.set(false);
       },
       error: () => {
+        if (seq !== this.requestSeq) return;
         this.isLoading.set(false);
+        this.loadError.set('Could not load users. Please try again.');
         this.toastr.error('Failed to load users');
       }
     });
+  }
+
+  onSearchChange(value: string): void {
+    this.searchText.set(value);
+    this.currentPage.set(1);
+    this.loadUsers();
+  }
+
+  onRoleChange(role: string): void {
+    if (this.selectedRole() === role) return;
+    this.selectedRole.set(role);
+    this.currentPage.set(1);
+    this.loadUsers();
+  }
+
+  onStatusChange(status: 'all' | 'active' | 'inactive'): void {
+    if (this.selectedStatus() === status) return;
+    this.selectedStatus.set(status);
+    this.currentPage.set(1);
+    this.loadUsers();
+  }
+
+  onSortChange(value: 'createdAt' | 'name' | 'email' | 'role'): void {
+    this.sortBy.set(value);
+    this.sortDesc.set(value === 'createdAt');
+    this.currentPage.set(1);
+    this.loadUsers();
+  }
+
+  onPageSizeChange(size: number): void {
+    const safeSize = Math.min(100, Math.max(1, Number(size) || 10));
+    this.pageSize.set(safeSize);
+    this.currentPage.set(1);
+    this.loadUsers();
+  }
+
+  goToPage(page: number): void {
+    const clamped = Math.min(this.totalPages(), Math.max(1, page));
+    if (clamped === this.currentPage()) return;
+    this.currentPage.set(clamped);
+    this.loadUsers();
   }
 
   viewUser(user: UserModel): void {
@@ -113,9 +172,13 @@ export class AdminUsers {
     if (!confirm(`Delete user "${user.name}"? This cannot be undone.`)) return;
     this.userService.deleteUser(user.id).subscribe({
       next: () => {
-        this.users.update(list => list.filter(u => u.id !== user.id));
         this.toastr.success(`${user.name} deleted`);
         if (this.selectedUser()?.id === user.id) this.selectedUser.set(null);
+        if (this.users().length === 1 && this.currentPage() > 1) {
+          this.currentPage.update(p => p - 1);
+        }
+        this.loadSummary();
+        this.loadUsers();
       },
       error: () => this.toastr.error('Failed to delete user')
     });

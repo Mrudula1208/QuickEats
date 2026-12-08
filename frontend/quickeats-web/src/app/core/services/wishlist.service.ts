@@ -45,46 +45,42 @@ export class WishlistService {
 
     newItem: WishlistModel
 
-  ): Observable<WishlistModel> {
+  ): Observable<string> {
 
     // Go to Backend.
     // Save Wishlist Item.
-    return this.http.post<WishlistModel>(
+    return this.http.post(
 
       this.apiUrl,
 
-      newItem
+      newItem,
+
+      { responseType: 'text' }
 
     );
 
   }
 
   // Remove Wishlist Item.
-  removeFromWishlist(
-
-    selectedMenuId: number
-
-  ): Observable<any> {
+  removeFromWishlist(selectedMenuId: number): Observable<string> {
 
     // Go to Backend.
     // Delete Wishlist Item.
     return this.http.delete(
-
-      `${this.apiUrl}/${selectedMenuId}`
-
+      `${this.apiUrl}/${selectedMenuId}`,
+      { responseType: 'text' }
     );
 
   }
 
   // Clear Wishlist.
-  clearWishlist(): Observable<any> {
+  clearWishlist(): Observable<string> {
 
     // Go to Backend.
     // Delete All Wishlist Items.
     return this.http.delete(
-
-      `${this.apiUrl}/clear`
-
+      `${this.apiUrl}/clear`,
+      { responseType: 'text' }
     );
 
   }

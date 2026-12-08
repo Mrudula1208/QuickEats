@@ -22,14 +22,18 @@ namespace QuickEats.API.Services
         public async Task<IEnumerable<CategoryResponseDto>> GetAllAsync()
         {
             var categories = await _categoryRepository.GetAllAsync();
-            var menuItems = await _menuRepository.GetAllAsync();
+            var countsByCategory = await _menuRepository.GetCategoryCountsAsync();
 
-            return categories.Select(c => new CategoryResponseDto
+            return categories.Select(c =>
             {
-                Id = c.Id,
-                Name = c.Name,
-                MenuItemCount = menuItems.Count(m =>
-                    m.Category.ToLower() == c.Name.ToLower())
+                var key = c.Name.Trim().ToLower();
+                countsByCategory.TryGetValue(key, out var count);
+                return new CategoryResponseDto
+                {
+                    Id = c.Id,
+                    Name = c.Name,
+                    MenuItemCount = count
+                };
             });
         }
 
@@ -39,14 +43,13 @@ namespace QuickEats.API.Services
             if (category == null)
                 return null;
 
-            var menuItems = await _menuRepository.GetAllAsync();
+            var count = await _menuRepository.CountByCategoryAsync(category.Name);
 
             return new CategoryResponseDto
             {
                 Id = category.Id,
                 Name = category.Name,
-                MenuItemCount = menuItems.Count(m =>
-                    m.Category.ToLower() == category.Name.ToLower())
+                MenuItemCount = count
             };
         }
 

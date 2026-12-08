@@ -8,7 +8,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 // We import Observable because API calls take time, so data is returned asynchronously.
 
-import { MenuItem } from '../models/menu.model';
+import { MenuItem, UpdateMenuItemDto } from '../models/menu.model';
 import { TrendingDish } from '../models/trending-dish.model';
 // We import MenuItem so TypeScript knows the structure of menu data coming from the Backend.
 
@@ -82,65 +82,45 @@ getMenuById(
 // Update Menu.
 // Save Updated Menu.
 updateMenu(
-
   menu: MenuItem
-
-): Observable<MenuItem> {
-
+): Observable<{ message: string }> {
   // Go to Backend.
   // Update Menu.
-  return this.http.put<MenuItem>(
-
+  return this.http.put<{ message: string }>(
     `${this.apiUrl}/${menu.id}`,
-
     menu
-
   );
-
 }
+
 // Update Menu using a DTO.
 // This matches UpdateMenuDto in C#.
 updateMenuData(
-
   id: number,
-
-  dto: any
-
-): Observable<MenuItem> {
-
-  return this.http.put<MenuItem>(
-
+  dto: UpdateMenuItemDto
+): Observable<{ message: string }> {
+  return this.http.put<{ message: string }>(
     `${this.apiUrl}/${id}`,
-
     dto
-
   );
-
 }
+
 addMenu(
-
   menu: MenuItem
-
-): Observable<MenuItem> {
-
+): Observable<{ message: string }> {
   // Send Menu.
-  return this.http.post<MenuItem>(
-
+  return this.http.post<{ message: string }>(
     this.apiUrl,
-
     menu
-
   );
-
 }deleteMenu(
 
 id:number
 
-):Observable<any>{
+): Observable<{ message: string }> {
 
 // Go to Backend.
 // Delete Menu.
-return this.http.delete(
+return this.http.delete<{ message: string }>(
 
 `${this.apiUrl}/${id}`
 
@@ -149,9 +129,9 @@ return this.http.delete(
 }
 
 // Toggle menu item availability (Available / Out of Stock).
-toggleAvailability(id: number): Observable<any> {
+toggleAvailability(id: number): Observable<{ message: string }> {
 
-  return this.http.patch(`${this.apiUrl}/${id}/toggle-availability`, {});
+  return this.http.patch<{ message: string }>(`${this.apiUrl}/${id}/toggle-availability`, {});
 
 }
 }

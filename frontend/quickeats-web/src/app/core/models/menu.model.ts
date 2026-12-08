@@ -41,5 +41,16 @@ export interface MenuItem {
   // Discount percentage
   // Example: 10 means 10% off
   discountPercent: number;
+}
 
+export interface UpdateMenuItemDto {
+  name?: string;
+  description?: string;
+  price?: number;
+  imageUrl?: string;
+  isAvailable?: boolean;
+  category?: string;
+  isVeg?: boolean;
+  isBestseller?: boolean;
+  discountPercent?: number;
 }

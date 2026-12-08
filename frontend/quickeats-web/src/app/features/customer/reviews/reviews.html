@@ -87,7 +87,7 @@
           <div class="customer-review-card">
             <div class="card-restaurant-banner">
               <img
-                [src]="review.restaurantImageUrl || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=500&auto=format&fit=crop&q=60'"
+                [src]="(review.restaurantImageUrl | imageUrl) || 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=500&auto=format&fit=crop&q=60'"
                 [alt]="review.restaurantName"
                 class="rest-banner-img"
               />

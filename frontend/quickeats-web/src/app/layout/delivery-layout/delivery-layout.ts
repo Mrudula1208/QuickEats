@@ -2,6 +2,7 @@ import { Component, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ToastrService } from 'ngx-toastr';
+import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-delivery-layout',
@@ -12,9 +13,9 @@ import { ToastrService } from 'ngx-toastr';
 })
 export class DeliveryLayout implements OnInit {
   riderName = signal('Delivery Partner');
-  isAvailable = signal(true);
 
   constructor(
+    private authService: AuthService,
     private router: Router,
     private toastr: ToastrService
   ) {}
@@ -24,27 +25,10 @@ export class DeliveryLayout implements OnInit {
     if (storedName) {
       this.riderName.set(storedName);
     }
-
-    const storedStatus = localStorage.getItem('rider_availability');
-    if (storedStatus !== null) {
-      this.isAvailable.set(storedStatus === 'true');
-    }
-  }
-
-  toggleAvailability(): void {
-    const nextState = !this.isAvailable();
-    this.isAvailable.set(nextState);
-    localStorage.setItem('rider_availability', String(nextState));
-
-    if (nextState) {
-      this.toastr.success('You are now Online & Available for orders', 'Status Updated');
-    } else {
-      this.toastr.info('You are now Offline', 'Status Updated');
-    }
   }
 
   logout(): void {
-    localStorage.clear();
+    this.authService.logout();
     this.toastr.info('Logged out successfully');
     this.router.navigate(['/login']);
   }

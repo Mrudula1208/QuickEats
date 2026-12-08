@@ -13,7 +13,7 @@ import { Observable } from 'rxjs';
 
 // Dashboard Structure.
 // Defines Dashboard object.
-import { DashboardModel } from '../models/dashboard.model';
+import { AdminDashboardOverview, DashboardModel } from '../models/dashboard.model';
 
 @Injectable({
 
@@ -55,6 +55,10 @@ private http:HttpClient
 //
 // Observable<DashboardModel>
 // Wait and return Dashboard.
+getAdminOverview(): Observable<AdminDashboardOverview> {
+  return this.http.get<AdminDashboardOverview>(`${this.apiUrl}/admin-overview`);
+}
+
 getDashboard():Observable<DashboardModel>{
 
 // return

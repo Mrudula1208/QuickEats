@@ -6,11 +6,12 @@ import { OwnerNavComponent } from '../../../shared/owner-nav/owner-nav';
 import { MenuService } from '../../../core/services/menu.service';
 import { MenuItem } from '../../../core/models/menu.model';
 import { ToastrService } from 'ngx-toastr';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 @Component({
   selector: 'app-owner-menu',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, OwnerNavComponent],
+  imports: [CommonModule, FormsModule, RouterLink, OwnerNavComponent, ImageUrlPipe],
   templateUrl: './owner-menu.html',
   styleUrl: './owner-menu.scss'
 })

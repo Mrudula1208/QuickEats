@@ -29,23 +29,32 @@ namespace QuickEats.API.Services
         {
             var coupons = await _couponRepository.GetAllAsync();
 
-            var response = new List<CouponResponseDto>();
+            return coupons.Select(ToResponseDto).ToList();
+        }
 
-            foreach (var coupon in coupons)
+        public async Task<IEnumerable<CouponResponseDto>> GetActiveAsync()
+        {
+            var nowUtc = DateTime.UtcNow;
+            var coupons = await _couponRepository.GetAllAsync();
+
+            return coupons
+                .Where(c => c.IsActive && NormalizeUtc(c.ExpiryDate) > nowUtc)
+                .Select(ToResponseDto)
+                .ToList();
+        }
+
+        private static CouponResponseDto ToResponseDto(Coupon coupon)
+        {
+            return new CouponResponseDto
             {
-                response.Add(new CouponResponseDto
-                {
-                    CouponId = coupon.Id,
-                    CouponCode = coupon.Code,
-                    Description = coupon.Description,
-                    MinimumOrderAmount = coupon.MinimumOrderAmount,
-                    DiscountAmount = coupon.DiscountAmount,
-                    ExpiryDate = coupon.ExpiryDate,
-                    IsActive = coupon.IsActive
-                });
-            }
-
-            return response;
+                CouponId = coupon.Id,
+                CouponCode = coupon.Code,
+                Description = coupon.Description,
+                MinimumOrderAmount = coupon.MinimumOrderAmount,
+                DiscountAmount = coupon.DiscountAmount,
+                ExpiryDate = NormalizeUtc(coupon.ExpiryDate),
+                IsActive = coupon.IsActive
+            };
         }
 
         // Get one Coupon by Code.
@@ -66,7 +75,7 @@ namespace QuickEats.API.Services
                 Description = coupon.Description,
                 MinimumOrderAmount = coupon.MinimumOrderAmount,
                 DiscountAmount = coupon.DiscountAmount,
-                ExpiryDate = coupon.ExpiryDate,
+                ExpiryDate = NormalizeUtc(coupon.ExpiryDate),
                 IsActive = coupon.IsActive
             };
         }
@@ -105,8 +114,9 @@ namespace QuickEats.API.Services
             if (dto.DiscountAmount >= dto.MinimumOrderAmount)
                 throw new BadRequestException("Discount amount must be less than the minimum order amount.");
 
-            // Validate expiry date is in the future.
-            if (dto.ExpiryDate <= DateTime.UtcNow)
+            // Validate expiry date is in the future (UTC).
+            var expiryUtc = NormalizeUtc(dto.ExpiryDate);
+            if (expiryUtc <= DateTime.UtcNow)
                 throw new BadRequestException("Expiry date must be a future date.");
 
             var coupon = new Coupon
@@ -115,7 +125,7 @@ namespace QuickEats.API.Services
                 Description = dto.Description,
                 MinimumOrderAmount = dto.MinimumOrderAmount,
                 DiscountAmount = dto.DiscountAmount,
-                ExpiryDate = dto.ExpiryDate,
+                ExpiryDate = expiryUtc,
                 IsActive = dto.IsActive
             };
 
@@ -174,11 +184,21 @@ namespace QuickEats.API.Services
             coupon.Description = dto.Description;
             coupon.MinimumOrderAmount = dto.MinimumOrderAmount;
             coupon.DiscountAmount = dto.DiscountAmount;
-            coupon.ExpiryDate = dto.ExpiryDate;
+            coupon.ExpiryDate = NormalizeUtc(dto.ExpiryDate);
             coupon.IsActive = dto.IsActive;
 
             _couponRepository.Update(coupon);
             await _couponRepository.SaveChangesAsync();
+        }
+
+        private static DateTime NormalizeUtc(DateTime value)
+        {
+            return value.Kind switch
+            {
+                DateTimeKind.Utc => value,
+                DateTimeKind.Local => value.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+            };
         }
     }
 }

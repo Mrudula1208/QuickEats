@@ -1,8 +1,9 @@
-﻿import { Component, signal, computed, OnInit } from '@angular/core';
+import { Component, signal, computed, OnInit, OnDestroy } from '@angular/core';
 import { Router } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { OrderService } from '../../../core/services/order.service';
+import { Subscription } from 'rxjs';
+import { OrderService, OrderSummary } from '../../../core/services/order.service';
 import { DeliveryService } from '../../../core/services/delivery.service';
 import { OrderModel } from '../../../core/models/order.model';
 import { DeliveryPartnerSummary } from '../../../core/models/delivery.model';
@@ -16,13 +17,21 @@ import { ToastrService } from 'ngx-toastr';
   templateUrl: './admin-order.html',
   styleUrl: './admin-order.scss'
 })
-export class AdminOrders implements OnInit {
+export class AdminOrders implements OnInit, OnDestroy {
   orders = signal<OrderModel[]>([]);
+  summary = signal<OrderSummary>({ total: 0, pending: 0, delivered: 0, revenue: 0 });
+  totalCount = signal(0);
+  currentPage = signal(1);
+  pageSize = signal(10);
+  totalPages = computed(() => Math.max(1, Math.ceil(this.totalCount() / this.pageSize())));
+
   deliveryPartners = signal<DeliveryPartnerSummary[]>([]);
   isLoading = signal(true);
   loadError = signal('');
   searchText = signal('');
   selectedStatus = signal('all');
+  sortBy = signal<'createdAt' | 'totalAmount' | 'status' | 'id'>('createdAt');
+  sortDesc = signal(true);
 
   // Assign / Reassign modal state
   isAssignModalOpen = signal(false);
@@ -42,71 +51,22 @@ export class AdminOrders implements OnInit {
     'Cancelled'
   ];
 
-  filteredOrders = computed(() => {
-    let list = this.orders();
-    const query = this.searchText().toLowerCase().trim();
-    const status = this.selectedStatus();
+  stats = computed(() => this.summary());
 
-    if (query) {
-      list = list.filter(o =>
-        o.id.toString().includes(query) ||
-        o.customerName.toLowerCase().includes(query) ||
-        (o.restaurantName && o.restaurantName.toLowerCase().includes(query)) ||
-        (o.phoneNumber && o.phoneNumber.includes(query)) ||
-        (o.deliveryAddress && o.deliveryAddress.toLowerCase().includes(query)) ||
-        (o.deliveryPartnerName && o.deliveryPartnerName.toLowerCase().includes(query))
-      );
-    }
-
-    if (status !== 'all') {
-      list = list.filter(o => o.status.toLowerCase() === status.toLowerCase());
-    }
-
-    return list;
+  startRecord = computed(() => {
+    if (this.totalCount() === 0) return 0;
+    return (this.currentPage() - 1) * this.pageSize() + 1;
   });
 
-  // Pagination / Limit State
-  pageSize = 10;
-  visibleLimit = signal(10);
-  showAll = signal(false);
-
-  displayedOrders = computed(() => {
-    if (this.showAll()) {
-      return this.filteredOrders();
-    }
-    return this.filteredOrders().slice(0, this.visibleLimit());
-  });
-
-  hasMore = computed(() => {
-    return !this.showAll() && this.visibleLimit() < this.filteredOrders().length;
-  });
-
-  showMore(): void {
-    this.visibleLimit.update(v => v + this.pageSize);
-  }
-
-  toggleShowAll(): void {
-    if (this.showAll()) {
-      this.showAll.set(false);
-      this.visibleLimit.set(this.pageSize);
-    } else {
-      this.showAll.set(true);
-    }
-  }
-
-  stats = computed(() => {
-    const list = this.orders();
-    const total = list.length;
-    const pending = list.filter(o => ['pending', 'confirmed', 'preparing', 'ready for pickup', 'assigned', 'picked up', 'out for delivery'].includes(o.status.toLowerCase())).length;
-    const delivered = list.filter(o => o.status.toLowerCase() === 'delivered').length;
-    const revenue = list
-      .filter(o => o.status.toLowerCase() !== 'cancelled')
-      .reduce((sum, o) => sum + (o.totalAmount || 0), 0);
-
-    return { total, pending, delivered, revenue };
+  endRecord = computed(() => {
+    return Math.min(this.currentPage() * this.pageSize(), this.totalCount());
   });
 
   activePartners = computed(() => this.deliveryPartners().filter(p => p.isActive));
+
+  private ordersSub?: Subscription;
+  private summarySub?: Subscription;
+  private requestSeq = 0;
 
   constructor(
     private orderService: OrderService,
@@ -116,25 +76,97 @@ export class AdminOrders implements OnInit {
   ) {}
 
   ngOnInit(): void {
+    this.loadSummary();
     this.loadOrders();
     this.loadDeliveryPartners();
   }
 
+  ngOnDestroy(): void {
+    this.ordersSub?.unsubscribe();
+    this.summarySub?.unsubscribe();
+  }
+
+  loadSummary(): void {
+    this.summarySub?.unsubscribe();
+    this.summarySub = this.orderService.getOrderSummary().subscribe({
+      next: (data) => {
+        if (data) this.summary.set(data);
+      },
+      error: () => {}
+    });
+  }
+
   loadOrders(): void {
+    this.ordersSub?.unsubscribe();
+    const seq = ++this.requestSeq;
     this.isLoading.set(true);
     this.loadError.set('');
 
-    this.orderService.getAllOrdersApi().subscribe({
-      next: (data) => {
-        this.orders.set(data || []);
+    this.ordersSub = this.orderService.getPagedOrdersApi(
+      this.currentPage(),
+      this.pageSize(),
+      this.sortBy(),
+      this.sortDesc(),
+      this.searchText(),
+      this.selectedStatus()
+    ).subscribe({
+      next: (res) => {
+        if (seq !== this.requestSeq) return;
+        const items = res?.items || [];
+        const total = res?.totalCount ?? 0;
+        const maxPage = Math.max(1, Math.ceil(total / this.pageSize()));
+
+        if (total > 0 && this.currentPage() > maxPage) {
+          this.currentPage.set(maxPage);
+          this.loadOrders();
+          return;
+        }
+
+        this.orders.set(items);
+        this.totalCount.set(total);
         this.isLoading.set(false);
       },
       error: () => {
+        if (seq !== this.requestSeq) return;
         this.isLoading.set(false);
         this.loadError.set('Could not load orders from backend.');
         this.toastr.error('Failed to load orders');
       }
     });
+  }
+
+  onSearchChange(value: string): void {
+    this.searchText.set(value);
+    this.currentPage.set(1);
+    this.loadOrders();
+  }
+
+  onStatusChange(status: string): void {
+    if (this.selectedStatus() === status) return;
+    this.selectedStatus.set(status);
+    this.currentPage.set(1);
+    this.loadOrders();
+  }
+
+  onSortChange(value: 'createdAt' | 'totalAmount' | 'status' | 'id'): void {
+    this.sortBy.set(value);
+    this.sortDesc.set(value === 'createdAt' || value === 'id' || value === 'totalAmount');
+    this.currentPage.set(1);
+    this.loadOrders();
+  }
+
+  onPageSizeChange(size: number): void {
+    const safeSize = Math.min(100, Math.max(1, Number(size) || 10));
+    this.pageSize.set(safeSize);
+    this.currentPage.set(1);
+    this.loadOrders();
+  }
+
+  goToPage(page: number): void {
+    const clamped = Math.min(this.totalPages(), Math.max(1, page));
+    if (clamped === this.currentPage()) return;
+    this.currentPage.set(clamped);
+    this.loadOrders();
   }
 
   loadDeliveryPartners(): void {
@@ -201,6 +233,7 @@ export class AdminOrders implements OnInit {
         this.isSubmittingAssign.set(false);
         this.toastr.success(`Order #${order.id} assigned to delivery partner`);
         this.closeAssignModal();
+        this.loadSummary();
         this.loadOrders();
       },
       error: (err) => {
@@ -219,6 +252,7 @@ export class AdminOrders implements OnInit {
     this.orderService.adminCancelOrder(order.id).subscribe({
       next: () => {
         this.toastr.warning(`Order #${order.id} cancelled`);
+        this.loadSummary();
         this.loadOrders();
       },
       error: (err) => {
@@ -263,6 +297,7 @@ export class AdminOrders implements OnInit {
       next: () => {
         this.toastr.success(`Order #${order.id} overridden to "${status}"`);
         this.closeOverrideModal();
+        this.loadSummary();
         this.loadOrders();
       },
       error: (err) => {
@@ -277,8 +312,12 @@ export class AdminOrders implements OnInit {
 
     this.orderService.deleteOrderApi(orderId).subscribe({
       next: () => {
-        this.orders.update(list => list.filter(o => o.id !== orderId));
         this.toastr.success(`Order #${orderId} deleted`);
+        if (this.orders().length === 1 && this.currentPage() > 1) {
+          this.currentPage.update(p => p - 1);
+        }
+        this.loadSummary();
+        this.loadOrders();
       },
       error: (err) => {
         const msg = err?.error?.message || 'Failed to delete order';

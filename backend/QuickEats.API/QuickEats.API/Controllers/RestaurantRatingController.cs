@@ -37,7 +37,7 @@ namespace QuickEats.API.Controllers
         }
 
         /// <summary>
-        /// Gets a single rating by id.
+        /// Gets a single rating by id (Admin or the Customer who submitted it).
         /// </summary>
         /// <param name="id">Rating id.</param>
         [HttpGet("{id}")]
@@ -48,10 +48,19 @@ namespace QuickEats.API.Controllers
             {
                 return NotFound("Restaurant rating not found.");
             }
+
+            if (User.IsInRole("Admin"))
+            {
+                return Ok(rating);
+            }
+
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var currentUserId) ||
+                rating.UserId != currentUserId)
+            {
+                return Forbid();
+            }
+
             return Ok(rating);
-
-
-
         }
 
         /// <summary>
@@ -63,8 +72,22 @@ namespace QuickEats.API.Controllers
         [ProducesResponseType(StatusCodes.Status200OK)]
         public async Task <IActionResult> GetByRestaurantId(int restaurantId)
         {
-            var rating = await _restaurantRatingService.GetByRestaurantIdAsync(restaurantId);
-            return Ok(rating);
+            var ratings = await _restaurantRatingService.GetByRestaurantIdAsync(restaurantId);
+            if (User.IsInRole("Admin"))
+            {
+                return Ok(ratings);
+            }
+
+            // Omit UserId from anonymous public rating responses.
+            var publicRatings = ratings.Select(r => new
+            {
+                r.Id,
+                r.RestaurantId,
+                r.Rating,
+                r.Review,
+                r.CreatedAt
+            });
+            return Ok(publicRatings);
         }
 
         /// <summary>
@@ -75,8 +98,8 @@ namespace QuickEats.API.Controllers
         [HttpPost]
         public async Task<IActionResult> Create(CreateRestaurantRatingDto dto)
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId))
+                return Forbid();
 
             await _restaurantRatingService.AddAsync(dto, userId);
 
@@ -95,8 +118,8 @@ namespace QuickEats.API.Controllers
             if (rating == null)
                 return NotFound("Rating not found.");
 
-            var currentUserId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!int.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var currentUserId))
+                return Forbid();
 
             if (rating.UserId != currentUserId)
                 return Forbid();
@@ -108,12 +131,11 @@ namespace QuickEats.API.Controllers
         // Check whether the logged in Owner owns this restaurant.
         private async Task<bool> IsOwnerOfRestaurant(int restaurantId)
         {
-            var ownerId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            var ownerIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!int.TryParse(ownerIdClaim, out var ownerId))
+                return false;
 
-            var restaurants = await _restaurantService.GetByOwnerIdAsync(ownerId);
-
-            return restaurants.Any(r => r.Id == restaurantId);
+            return await _restaurantService.IsOwnerAsync(restaurantId, ownerId);
         }
 
     }

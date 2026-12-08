@@ -1,4 +1,4 @@
-﻿import { Component, signal } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { OwnerNavComponent } from '../../../shared/owner-nav/owner-nav';
@@ -17,20 +17,20 @@ import { ToastrService } from 'ngx-toastr';
 })
 export class OwnerDashboardComponent {
 
-  ownerName = localStorage.getItem('name') || 'Owner';
+  ownerName = typeof localStorage !== 'undefined' ? (localStorage.getItem('name') || 'Owner') : 'Owner';
 
   restaurants = signal<Restaurant[]>([]);
   orders = signal<OrderModel[]>([]);
 
-  totalRestaurants = 0;
-  totalOrders = 0;
-  todayOrders = 0;
-  pendingOrders = 0;
-  revenue = 0;
-  activeRestaurants = 0;
+  totalRestaurants = signal(0);
+  totalOrders = signal(0);
+  todayOrders = signal(0);
+  pendingOrders = signal(0);
+  revenue = signal(0);
+  activeRestaurants = signal(0);
 
   recentOrders = signal<OrderModel[]>([]);
-  popularItems: { name: string; count: number; restaurant: string }[] = [];
+  popularItems = signal<{ name: string; count: number; restaurant: string }[]>([]);
 
   isLoading = signal(true);
   loadError = signal<string | null>(null);
@@ -58,8 +58,8 @@ export class OwnerDashboardComponent {
     this.restaurantService.getMyRestaurants().subscribe({
       next: (data) => {
         this.restaurants.set(data);
-        this.totalRestaurants = data.length;
-        this.activeRestaurants = data.filter(r => r.isOpenNow).length;
+        this.totalRestaurants.set(data.length);
+        this.activeRestaurants.set(data.filter(r => r.isOpenNow).length);
         restaurantDone = true;
         markDone();
       },
@@ -73,13 +73,18 @@ export class OwnerDashboardComponent {
     this.orderService.getOwnerOrders().subscribe({
       next: (data) => {
         this.orders.set(data);
-        this.totalOrders = data.length;
-        this.revenue = data.reduce((sum, o) => sum + o.totalAmount, 0);
+        this.totalOrders.set(data.length);
+        this.revenue.set(data
+          .filter(o =>
+            o.status?.toLowerCase() !== 'cancelled' &&
+            (o.paymentMethod === 'Cash On Delivery' || o.paymentStatus === 'Success')
+          )
+          .reduce((sum, o) => sum + o.totalAmount, 0));
 
         const today = new Date();
         today.setHours(0, 0, 0, 0);
-        this.todayOrders = data.filter(o => new Date(o.createdAt) >= today).length;
-        this.pendingOrders = data.filter(o => o.status === 'Pending' || o.status === 'Confirmed').length;
+        this.todayOrders.set(data.filter(o => new Date(o.createdAt) >= today).length);
+        this.pendingOrders.set(data.filter(o => o.status === 'Pending' || o.status === 'Confirmed').length);
 
         const sorted = [...data].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         this.recentOrders.set(sorted.slice(0, 5));
@@ -113,6 +118,9 @@ export class OwnerDashboardComponent {
   computePopularItems(orders: OrderModel[]): void {
     const itemCounts: { [key: string]: { count: number; restaurant: string } } = {};
     orders.forEach(order => {
+      if ((order.status || '').toLowerCase() === 'cancelled') {
+        return;
+      }
       order.items?.forEach(item => {
         const key = item.name;
         if (!itemCounts[key]) {
@@ -121,10 +129,10 @@ export class OwnerDashboardComponent {
         itemCounts[key].count += item.quantity;
       });
     });
-    this.popularItems = Object.entries(itemCounts)
+    this.popularItems.set(Object.entries(itemCounts)
       .map(([name, val]) => ({ name, count: val.count, restaurant: val.restaurant }))
       .sort((a, b) => b.count - a.count)
-      .slice(0, 5);
+      .slice(0, 5));
   }
 
   getStatusClass(status: string): string {

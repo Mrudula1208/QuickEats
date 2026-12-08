@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QuickEats.API.DTos.Favorite;
+using QuickEats.API.Helpers;
 using QuickEats.API.Services.Interfaces;
-using System.Security.Claims;
 
 namespace QuickEats.API.Controllers
 {
@@ -40,8 +40,8 @@ namespace QuickEats.API.Controllers
         [HttpGet]
         public async Task<IActionResult> GetMyFavorites()
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             var favorites = await _favoriteService.GetByUserIdAsync(userId);
 
@@ -58,8 +58,8 @@ namespace QuickEats.API.Controllers
             CreateFavoriteDto dto
         )
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             var created = await _favoriteService.CreateAsync(userId, dto);
 
@@ -76,8 +76,8 @@ namespace QuickEats.API.Controllers
             int id
         )
         {
-            var userId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
 
             await _favoriteService.DeleteAsync(userId, id);
 

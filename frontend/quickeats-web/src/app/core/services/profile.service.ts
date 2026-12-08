@@ -29,6 +29,10 @@ export class ProfileService {
   }
 
   loadFromStorage(): void {
+    if (typeof localStorage === 'undefined') {
+      return;
+    }
+
     const name = localStorage.getItem('name') || '';
     const email = localStorage.getItem('email') || '';
     const phone = localStorage.getItem('phoneNumber') || '';
@@ -37,7 +41,7 @@ export class ProfileService {
     const city = localStorage.getItem('city') || '';
     const state = localStorage.getItem('state') || '';
     const image = localStorage.getItem('profileImageUrl') || '';
-    const points = parseInt(localStorage.getItem('rewardPoints') || '0', 10);
+    const points = parseInt(localStorage.getItem('rewardPoints') || '0', 10) || 0;
 
     this.profileData.set({
       fullName: name,
@@ -52,12 +56,29 @@ export class ProfileService {
     });
   }
 
+  reset(): void {
+    this.profileData.set({
+      fullName: '',
+      email: '',
+      phoneNumber: '',
+      gender: '',
+      dateOfBirth: '',
+      city: '',
+      state: '',
+      profileImage: '',
+      rewardPoints: 0
+    });
+  }
+
   getProfile(): ProfileModel {
     return this.profileData();
   }
 
   updateProfile(latestProfile: ProfileModel): void {
     this.profileData.set(latestProfile);
+    if (typeof localStorage === 'undefined') {
+      return;
+    }
     localStorage.setItem('name', latestProfile.fullName);
     localStorage.setItem('email', latestProfile.email);
     localStorage.setItem('phoneNumber', latestProfile.phoneNumber);
@@ -69,8 +90,8 @@ export class ProfileService {
     localStorage.setItem('rewardPoints', String(latestProfile.rewardPoints));
   }
 
-  updateProfileImage(imageUrl: string): Observable<any> {
-    return this.http.put(`${this.apiUrl}/profile-image`, { profileImageUrl: imageUrl }).pipe(
+  updateProfileImage(imageUrl: string): Observable<{ message: string }> {
+    return this.http.put<{ message: string }>(`${this.apiUrl}/profile-image`, { profileImageUrl: imageUrl }).pipe(
       tap(() => {
         const current = this.profileData();
         this.updateProfile({ ...current, profileImage: imageUrl });

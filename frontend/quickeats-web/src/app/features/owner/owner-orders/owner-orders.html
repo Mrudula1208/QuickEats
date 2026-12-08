@@ -140,7 +140,9 @@
               <div class="oo-card-footer">
                 <div class="oo-pay">
                   <span class="oo-amount">₹{{ order.totalAmount | number:'1.2-2' }}</span>
-                  <span class="oo-pay-method">{{ order.paymentMethod || 'Paid' }}</span>
+                  <span class="oo-pay-method">
+                    {{ order.paymentMethod || 'Unknown' }} &bull; {{ order.paymentStatus || 'Pending' }}
+                  </span>
                 </div>
 
                 <div class="oo-actions">

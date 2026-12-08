@@ -19,8 +19,6 @@ export class RiderDashboardComponent implements OnInit {
   loadError = signal('');
   isUpdating = signal(false);
 
-  isAvailable = signal(true);
-
   greeting = computed(() => {
     const hour = new Date().getHours();
     if (hour < 12) return 'Good morning';
@@ -88,10 +86,6 @@ export class RiderDashboardComponent implements OnInit {
     if (storedName) {
       this.riderName.set(storedName);
     }
-    const storedStatus = localStorage.getItem('rider_availability');
-    if (storedStatus !== null) {
-      this.isAvailable.set(storedStatus === 'true');
-    }
 
     this.loadDeliveries();
   }
@@ -115,18 +109,6 @@ export class RiderDashboardComponent implements OnInit {
 
   retry(): void {
     this.loadDeliveries();
-  }
-
-  toggleAvailability(): void {
-    const nextState = !this.isAvailable();
-    this.isAvailable.set(nextState);
-    localStorage.setItem('rider_availability', String(nextState));
-
-    if (nextState) {
-      this.toastr.success('You are now Available for new deliveries', 'Status Updated');
-    } else {
-      this.toastr.info('You are now Offline', 'Status Updated');
-    }
   }
 
   viewDelivery(deliveryId: number): void {

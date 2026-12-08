@@ -48,7 +48,7 @@
 
                     <div class="restaurant-image">
                         @if (restaurant.imageUrl) {
-                            <img [src]="restaurant.imageUrl" alt="{{ restaurant.name }}">
+                            <img [src]="restaurant.imageUrl | imageUrl" alt="{{ restaurant.name }}">
                         } @else {
                             <span class="material-icons">restaurant</span>
                         }

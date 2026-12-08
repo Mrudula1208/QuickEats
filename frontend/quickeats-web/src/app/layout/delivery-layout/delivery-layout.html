@@ -35,18 +35,6 @@
 
     <!-- Header Actions -->
     <div class="dl-header-right">
-      <!-- Availability Switch -->
-      <button 
-        type="button"
-        class="dl-status-toggle" 
-        [class.online]="isAvailable()" 
-        [class.offline]="!isAvailable()"
-        (click)="toggleAvailability()"
-        title="Click to toggle availability">
-        <span class="dl-status-dot"></span>
-        <span class="dl-status-text">{{ isAvailable() ? 'Online' : 'Offline' }}</span>
-      </button>
-
       <!-- User Pill -->
       <div class="dl-user-pill">
         <div class="dl-user-avatar">

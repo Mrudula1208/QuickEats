@@ -340,7 +340,7 @@
                 <div class="dish-item-card">
                   <!-- Dish Image -->
                   <div class="dish-img-wrap">
-                    <img [src]="dish.imageUrl || 'assets/images/menu/cheese-pizza.png'" [alt]="dish.name" loading="lazy" class="dish-img">
+                    <img [src]="(dish.imageUrl | imageUrl) || 'assets/images/menu/cheese-pizza.png'" [alt]="dish.name" loading="lazy" class="dish-img">
 
                     <!-- Veg / Non-Veg Indicator -->
                     @if (dish.isVeg) {

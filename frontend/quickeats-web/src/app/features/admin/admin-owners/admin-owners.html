@@ -10,93 +10,104 @@
 <section class="au-content">
   <div class="au-container">
 
+    <div class="au-stats">
+      <div class="au-stat">
+        <span class="au-stat-num">{{ totalOwnersCount() }}</span>
+        <span class="au-stat-label">Total Owners</span>
+      </div>
+    </div>
+
+    <div class="au-toolbar" style="margin-bottom: 20px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+      <div class="au-search" style="display:flex;align-items:center;background:#fff;border:1.5px solid #e9ecef;border-radius:10px;padding:8px 14px;max-width:380px;flex:1;">
+        <span class="material-icons" style="color:#888;margin-right:8px;">search</span>
+        <input
+          type="text"
+          placeholder="Search owners by name, email, phone..."
+          [ngModel]="searchQuery()"
+          (ngModelChange)="onSearchChange($event)"
+          style="border:none;outline:none;font-size:14px;width:100%;">
+      </div>
+      <select class="pagination-size-select" [ngModel]="sortBy()" (ngModelChange)="onSortChange($event)" aria-label="Sort owners">
+        <option value="createdAt">Newest Joined</option>
+        <option value="name">Name (A–Z)</option>
+        <option value="email">Email (A–Z)</option>
+      </select>
+    </div>
+
     @if (isLoading()) {
       <div class="au-loading">
         <span class="material-icons spinning">progress_activity</span>
         <p>Loading owners...</p>
       </div>
+    } @else if (loadError()) {
+      <div class="au-empty">
+        <span class="material-icons">cloud_off</span>
+        <h3>Failed to Load Owners</h3>
+        <p>{{ loadError() }}</p>
+        <button class="btn-pagination btn-show-more" (click)="loadOwners()">Retry</button>
+      </div>
+    } @else if (owners().length === 0) {
+      <div class="au-empty">
+        <span class="material-icons">people</span>
+        <h3>No Owners Found</h3>
+        <p>{{ searchQuery() ? 'No owners match your search.' : 'Restaurant owners will appear here once they register.' }}</p>
+      </div>
     } @else {
-      <div class="au-stats">
-        <div class="au-stat">
-          <span class="au-stat-num">{{ owners().length }}</span>
-          <span class="au-stat-label">Total Owners</span>
-        </div>
-      </div>
-
-      <div class="au-toolbar" style="margin-bottom: 20px;">
-        <div class="au-search" style="display:flex;align-items:center;background:#fff;border:1.5px solid #e9ecef;border-radius:10px;padding:8px 14px;max-width:380px;">
-          <span class="material-icons" style="color:#888;margin-right:8px;">search</span>
-          <input 
-            type="text" 
-            placeholder="Search owners by name, email, phone..." 
-            [ngModel]="searchQuery()" 
-            (ngModelChange)="searchQuery.set($event)"
-            style="border:none;outline:none;font-size:14px;width:100%;">
-        </div>
-      </div>
-
-      @if (filteredOwners().length === 0) {
-        <div class="au-empty">
-          <span class="material-icons">people</span>
-          <h3>No Owners Found</h3>
-          <p>{{ owners().length === 0 ? 'Restaurant owners will appear here once they register.' : 'No owners match your search.' }}</p>
-        </div>
-      } @else {
-        <div class="au-table-wrap">
-          <table class="au-table">
-            <thead>
+      <div class="au-table-wrap">
+        <table class="au-table">
+          <thead>
+            <tr>
+              <th>Owner Name</th>
+              <th>Email</th>
+              <th>Phone</th>
+              <th>Role</th>
+              <th>Joined</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (owner of owners(); track owner.id) {
               <tr>
-                <th>Owner Name</th>
-                <th>Email</th>
-                <th>Phone</th>
-                <th>Role</th>
-                <th>Joined</th>
+                <td>
+                  <div class="au-user-cell">
+                    <div class="au-avatar">{{ owner.name.charAt(0) || '?' }}</div>
+                    <span>{{ owner.name }}</span>
+                  </div>
+                </td>
+                <td>{{ owner.email }}</td>
+                <td>{{ owner.phoneNumber || '-' }}</td>
+                <td>
+                  <span class="status-badge" style="background:#ede7f6;color:#512da8;padding:4px 10px;border-radius:12px;font-weight:700;">
+                    {{ owner.role }}
+                  </span>
+                </td>
+                <td>{{ owner.createdAt | date:'mediumDate' }}</td>
               </tr>
-            </thead>
-            <tbody>
-              @for (owner of displayedOwners(); track owner.id) {
-                <tr>
-                  <td>
-                    <div class="au-user-cell">
-                      <div class="au-avatar">{{ owner.name.charAt(0) || '?' }}</div>
-                      <span>{{ owner.name }}</span>
-                    </div>
-                  </td>
-                  <td>{{ owner.email }}</td>
-                  <td>{{ owner.phoneNumber || '-' }}</td>
-                  <td>
-                    <span class="status-badge" style="background:#ede7f6;color:#512da8;padding:4px 10px;border-radius:12px;font-weight:700;">
-                      {{ owner.role }}
-                    </span>
-                  </td>
-                  <td>{{ owner.createdAt | date:'mediumDate' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
+            }
+          </tbody>
+        </table>
+      </div>
 
-        <!-- Pagination Controls -->
-        @if (filteredOwners().length > 10) {
-          <div class="table-pagination-footer" style="margin-top: 16px; border-radius: 12px; border: 1px solid var(--qe-border);">
-            <span class="pagination-info">
-              Showing <strong>{{ displayedOwners().length }}</strong> of <strong>{{ filteredOwners().length }}</strong> owners
-            </span>
-            <div class="pagination-actions">
-              @if (hasMore()) {
-                <button class="btn-pagination btn-show-more" (click)="showMore()">
-                  <span class="material-icons">expand_more</span>
-                  Show More (+10)
-                </button>
-              }
-              <button class="btn-pagination btn-show-all" (click)="toggleShowAll()">
-                <span class="material-icons">{{ showAll() ? 'unfold_less' : 'unfold_more' }}</span>
-                {{ showAll() ? 'Collapse to 10' : 'Show All (' + filteredOwners().length + ')' }}
-              </button>
-            </div>
-          </div>
-        }
-      }
+      <div class="table-pagination-footer" style="margin-top: 16px; border-radius: 12px; border: 1px solid var(--qe-border);">
+        <span class="pagination-info">
+          Showing <strong>{{ startRecord() }}–{{ endRecord() }}</strong> of <strong>{{ totalCount() }}</strong> owners
+        </span>
+        <div class="pagination-actions">
+          <select class="pagination-size-select" [ngModel]="pageSize()" (ngModelChange)="onPageSizeChange($event)" aria-label="Owners per page">
+            <option [ngValue]="10">10 / page</option>
+            <option [ngValue]="20">20 / page</option>
+            <option [ngValue]="50">50 / page</option>
+          </select>
+          <button class="btn-pagination btn-show-all" [disabled]="currentPage() <= 1 || isLoading()" (click)="goToPage(currentPage() - 1)">
+            <span class="material-icons">chevron_left</span>
+            Previous
+          </button>
+          <span class="pagination-page-label">Page {{ currentPage() }} of {{ totalPages() }}</span>
+          <button class="btn-pagination btn-show-more" [disabled]="currentPage() >= totalPages() || isLoading()" (click)="goToPage(currentPage() + 1)">
+            Next
+            <span class="material-icons">chevron_right</span>
+          </button>
+        </div>
+      </div>
     }
 
   </div>

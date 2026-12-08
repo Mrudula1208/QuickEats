@@ -1,4 +1,4 @@
-﻿using QuickEats.API.Common;
+using QuickEats.API.Common;
 using QuickEats.API.Models;
 
 namespace QuickEats.API.Repositories.Interfaces
@@ -13,7 +13,11 @@ namespace QuickEats.API.Repositories.Interfaces
 
         Task<PagedResult<MenuItem>> GetPagedAsync(int page, int pageSize, string? sortBy, bool sortDesc);
         Task<MenuItem?> GetByIdAsync(int id);
+        Task<Dictionary<int, MenuItem>> GetByIdsAsync(IEnumerable<int> ids);
         Task<IEnumerable<MenuItem>> GetByRestaurantIdAsync(int restaurantId);
+        Task<IEnumerable<string>> GetDistinctCategoriesAsync();
+        Task<Dictionary<string, int>> GetCategoryCountsAsync();
+        Task<int> CountByCategoryAsync(string categoryName);
         Task AddAsync(MenuItem menuItem);
         void Update(MenuItem menuItem);
         void Delete(MenuItem menuItem);

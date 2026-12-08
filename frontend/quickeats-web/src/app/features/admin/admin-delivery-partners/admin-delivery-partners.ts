@@ -29,8 +29,7 @@ export class AdminDeliveryPartners implements OnInit {
     name: '',
     email: '',
     password: '',
-    phone: '',
-    address: ''
+    phoneNumber: ''
   };
 
   // Filtered Delivery Partners
@@ -44,8 +43,7 @@ export class AdminDeliveryPartners implements OnInit {
         p.id.toString().includes(query) ||
         p.name.toLowerCase().includes(query) ||
         p.email.toLowerCase().includes(query) ||
-        (p.phone && p.phone.includes(query)) ||
-        (p.address && p.address.toLowerCase().includes(query))
+        ((p.phoneNumber || p.phone || '').toLowerCase().includes(query))
       );
     }
 
@@ -126,8 +124,7 @@ export class AdminDeliveryPartners implements OnInit {
       name: '',
       email: '',
       password: '',
-      phone: '',
-      address: ''
+      phoneNumber: ''
     };
     this.isAddModalOpen.set(true);
   }
@@ -138,7 +135,7 @@ export class AdminDeliveryPartners implements OnInit {
 
   // Submit Add Partner Form
   submitAddPartner(): void {
-    if (!this.newPartner.name.trim() || !this.newPartner.email.trim() || !this.newPartner.password.trim() || !this.newPartner.phone.trim()) {
+    if (!this.newPartner.name.trim() || !this.newPartner.email.trim() || !this.newPartner.password.trim() || !this.newPartner.phoneNumber.trim()) {
       this.toastr.warning('Please fill in all required fields');
       return;
     }

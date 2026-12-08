@@ -46,9 +46,8 @@ export interface DeliveryPartnerSummary {
   id: number;
   name: string;
   email: string;
-  phoneNumber?: string;
+  phoneNumber: string;
   phone?: string;
-  address?: string;
   profileImageUrl?: string;
   isActive: boolean;
   activeDeliveriesCount: number;
@@ -60,13 +59,25 @@ export interface CreateDeliveryPartnerDto {
   name: string;
   email: string;
   password: string;
-  phone: string;
-  phoneNumber?: string;
-  address?: string;
+  phoneNumber: string;
 }
 
 export interface CreateOrderDeliveryDto {
   orderId: number;
   deliveryPartnerId: number;
   deliveryStatus?: string;
+}
+
+export interface DeliveryActionResponse {
+  message: string;
+}
+
+export interface CreateDeliveryPartnerResponse {
+  message: string;
+  id: number;
+}
+
+export interface ToggleUserStatusResponse {
+  message: string;
+  isActive: boolean;
 }

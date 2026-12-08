@@ -29,12 +29,12 @@
       <a routerLink="/offers" routerLinkActive="active"
          class="nav-link" (click)="closeMobileMenu()">Offers</a>
 
-      @if (isLoggedIn) {
+      @if (isLoggedIn()) {
         <a routerLink="/orders" routerLinkActive="active"
            class="nav-link" (click)="closeMobileMenu()">Orders</a>
         <a routerLink="/favorites" routerLinkActive="active"
            class="nav-link" (click)="closeMobileMenu()">Favorites</a>
-        @if (isCustomer) {
+        @if (isCustomer()) {
           <a routerLink="/reviews" routerLinkActive="active"
              class="nav-link" (click)="closeMobileMenu()">Reviews</a>
         }
@@ -47,7 +47,7 @@
         }
       </a>
 
-      @if (!isLoggedIn) {
+      @if (!isLoggedIn()) {
         <a routerLink="/register" class="nav-link signup-btn" (click)="closeMobileMenu()">
           Sign Up
         </a>
@@ -56,22 +56,22 @@
         </a>
       }
 
-      @if (isLoggedIn) {
+      @if (isLoggedIn()) {
         <div class="profile-menu">
           <a routerLink="/profile" class="nav-link profile-link" (click)="closeMobileMenu()">
             <span class="avatar">
-              @if (userName) {
-                {{ userName.charAt(0).toUpperCase() }}
+              @if (userName()) {
+                {{ userName().charAt(0).toUpperCase() }}
               } @else {
                 <span class="material-icons" style="font-size:16px">person</span>
               }
             </span>
-            <span class="profile-name">{{ userName || 'Profile' }}</span>
+            <span class="profile-name">{{ userName() || 'Profile' }}</span>
           </a>
           <a routerLink="/notifications" class="nav-link notif-link" (click)="closeMobileMenu()">
             <span class="material-icons">notifications_none</span>
-            @if (unreadCount > 0) {
-              <span class="unread-badge">{{ unreadCount }}</span>
+            @if (unreadCount() > 0) {
+              <span class="unread-badge">{{ unreadCount() }}</span>
             }
           </a>
           <button class="logout-btn" (click)="logout()">

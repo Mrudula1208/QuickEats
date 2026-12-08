@@ -183,14 +183,9 @@
                       <span class="email">
                         <span class="material-icons">email</span> {{ partner.email }}
                       </span>
-                      @if (partner.phone) {
+                      @if (partner.phoneNumber || partner.phone) {
                         <span class="phone">
-                          <span class="material-icons">phone</span> {{ partner.phone }}
-                        </span>
-                      }
-                      @if (partner.address) {
-                        <span class="address" title="{{ partner.address }}">
-                          <span class="material-icons">place</span> {{ partner.address }}
+                          <span class="material-icons">phone</span> {{ partner.phoneNumber || partner.phone }}
                         </span>
                       }
                     </div>
@@ -319,22 +314,10 @@
               id="pPhone" 
               class="form-control" 
               placeholder="e.g. 9876543210"
-              [(ngModel)]="newPartner.phone" 
-              name="phone" 
+              [(ngModel)]="newPartner.phoneNumber" 
+              name="phoneNumber" 
               required
             />
-          </div>
-
-          <div class="form-group">
-            <label for="pAddress">Service Area / Address</label>
-            <textarea 
-              id="pAddress" 
-              class="form-control" 
-              rows="2" 
-              placeholder="e.g. Sector 18, Central City"
-              [(ngModel)]="newPartner.address" 
-              name="address"
-            ></textarea>
           </div>
         </form>
       </div>
@@ -344,7 +327,7 @@
         <button 
           class="btn-primary" 
           (click)="submitAddPartner()" 
-          [disabled]="isSubmitting() || !newPartner.name || !newPartner.email || !newPartner.password || !newPartner.phone">
+          [disabled]="isSubmitting() || !newPartner.name || !newPartner.email || !newPartner.password || !newPartner.phoneNumber">
           @if (isSubmitting()) {
             <span class="material-icons spinning">progress_activity</span> Registering...
           } @else {

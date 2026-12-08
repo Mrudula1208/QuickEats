@@ -11,11 +11,16 @@ namespace QuickEats.API.Services
     {
         private readonly IMenuRepository _menuRepository;
         private readonly IReviewService _reviewService;
+        private readonly IRestaurantRepository? _restaurantRepository;
 
-        public MenuService(IMenuRepository menuRepository, IReviewService reviewService)
+        public MenuService(
+            IMenuRepository menuRepository,
+            IReviewService reviewService,
+            IRestaurantRepository? restaurantRepository = null)
         {
             _menuRepository = menuRepository;
             _reviewService = reviewService;
+            _restaurantRepository = restaurantRepository;
         }
 
         // Converts a stored image value (filename or full path) into a full /uploads/ URL.
@@ -96,16 +101,31 @@ namespace QuickEats.API.Services
 
         public async Task<IEnumerable<TrendingDishDto>> GetTrendingAsync(int count)
         {
-            var menuItems = await _menuRepository.GetTrendingAsync(count);
-            var response = new List<TrendingDishDto>();
+            var menuItems = (await _menuRepository.GetTrendingAsync(count)).ToList();
+            if (menuItems.Count == 0)
+            {
+                return new List<TrendingDishDto>();
+            }
+
+            var restaurantIds = menuItems
+                .Where(m => m.Restaurant != null)
+                .Select(m => m.RestaurantId)
+                .Distinct()
+                .ToList();
+
+            var ratingsMap = restaurantIds.Count > 0
+                ? await _reviewService.GetAverageRatingsAsync(restaurantIds)
+                : new Dictionary<int, double>();
+
+            var response = new List<TrendingDishDto>(menuItems.Count);
 
             foreach (var menuItem in menuItems)
             {
                 // Use the owning restaurant's average review rating as the dish rating.
                 // Menu items do not have their own rating table, so this is the best
                 // real rating data available for a dish.
-                var rating = menuItem.Restaurant != null
-                    ? await _reviewService.GetAverageRatingAsync(menuItem.RestaurantId) ?? 0
+                var rating = menuItem.Restaurant != null && ratingsMap.TryGetValue(menuItem.RestaurantId, out var avg)
+                    ? avg
                     : 0;
 
                 response.Add(new TrendingDishDto
@@ -133,14 +153,7 @@ namespace QuickEats.API.Services
 
         public async Task<IEnumerable<string>> GetCategoriesAsync()
         {
-            var menuItems = await _menuRepository.GetAllAsync();
-
-            return menuItems
-                .Select(m => m.Category)
-                .Where(c => !string.IsNullOrWhiteSpace(c))
-                .Distinct()
-                .OrderBy(c => c)
-                .ToList();
+            return await _menuRepository.GetDistinctCategoriesAsync();
         }
 
         public async Task<MenuResponseDto?> GetByIdAsync(int id)
@@ -194,6 +207,15 @@ namespace QuickEats.API.Services
 
         public async Task CreateAsync(CreateMenuDto dto)
         {
+            if (_restaurantRepository != null)
+            {
+                var restaurant = await _restaurantRepository.GetByIdAsync(dto.RestaurantId);
+                if (restaurant == null)
+                {
+                    throw new NotFoundException($"Restaurant with id {dto.RestaurantId} not found.");
+                }
+            }
+
             var menuItem = new MenuItem
             {
                 RestaurantId = dto.RestaurantId,

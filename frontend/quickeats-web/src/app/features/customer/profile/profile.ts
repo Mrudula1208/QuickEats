@@ -1,4 +1,4 @@
-﻿import { Component, signal, OnInit } from '@angular/core';
+import { Component, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -8,16 +8,18 @@ import { SavedAddressService } from '../../../core/services/saved-address.servic
 import { SavedAddressModel } from '../../../core/models/saved-address.model';
 import { ImageService } from '../../../core/services/image.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { UserService } from '../../../core/services/user.service';
 import { OrderService } from '../../../core/services/order.service';
 import { OrderModel } from '../../../core/models/order.model';
 import { FavoriteService } from '../../../core/services/favorite.service';
 import { FavoriteModel } from '../../../core/models/favorite.model';
 import { ToastrService } from 'ngx-toastr';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, ImageUrlPipe],
   templateUrl: './profile.html',
   styleUrl: './profile.scss',
 })
@@ -42,13 +44,7 @@ export class ProfileComponent implements OnInit {
   favorites = signal<FavoriteModel[]>([]);
   isLoadingFavorites = signal(true);
 
-  showPasswordSection = signal(false);
-  currentPassword = '';
-  newPassword = '';
-  confirmPassword = '';
-  showCurrentPassword = false;
-  showNewPassword = false;
-  showConfirmPassword = false;
+  readonly isPasswordChangeSupported = false;
 
   userName = '';
   userRole = '';
@@ -76,6 +72,7 @@ export class ProfileComponent implements OnInit {
     private addressService: SavedAddressService,
     private imageService: ImageService,
     private authService: AuthService,
+    private userService: UserService,
     private orderService: OrderService,
     private favoriteService: FavoriteService,
     private router: Router,
@@ -98,10 +95,32 @@ export class ProfileComponent implements OnInit {
   loadProfile(): void {
     this.isLoadingProfile.set(true);
     this.profile = this.profileService.getProfile();
-    this.userName = localStorage.getItem('name') || this.profile.fullName;
-    this.userEmail = localStorage.getItem('email') || this.profile.email;
-    this.userImage = localStorage.getItem('profileImageUrl') || this.profile.profileImage;
-    this.isLoadingProfile.set(false);
+    this.userService.getCurrentUser().subscribe({
+      next: (user) => {
+        this.profile = {
+          ...this.profile,
+          fullName: user.name || '',
+          email: user.email || '',
+          phoneNumber: user.phoneNumber || '',
+          profileImage: user.profileImageUrl || '',
+        };
+        this.profileService.updateProfile(this.profile);
+        this.userName = this.profile.fullName;
+        this.userEmail = this.profile.email;
+        this.userImage = this.profile.profileImage;
+        if (user.name) localStorage.setItem('name', user.name);
+        if (user.email) localStorage.setItem('email', user.email);
+        if (user.profileImageUrl) localStorage.setItem('profileImageUrl', user.profileImageUrl);
+        this.isLoadingProfile.set(false);
+      },
+      error: () => {
+        this.userName = localStorage.getItem('name') || this.profile.fullName;
+        this.userEmail = localStorage.getItem('email') || this.profile.email;
+        this.userImage = localStorage.getItem('profileImageUrl') || this.profile.profileImage;
+        this.isLoadingProfile.set(false);
+        this.toastr.error('Failed to load profile from server');
+      },
+    });
   }
 
   loadAddresses(): void {
@@ -188,12 +207,15 @@ export class ProfileComponent implements OnInit {
   }
 
   saveProfile(): void {
-    if (!this.profile.fullName || !this.profile.fullName.trim()) {
-      this.toastr.error('Name is required');
+    const trimmedName = this.profile.fullName?.trim() || '';
+    const trimmedPhone = this.profile.phoneNumber?.trim() || '';
+
+    if (trimmedName.length < 2) {
+      this.toastr.error('Full name must be at least 2 characters');
       return;
     }
-    if (this.profile.phoneNumber && !/^\d{10}$/.test(this.profile.phoneNumber)) {
-      this.toastr.error('Please enter a valid 10-digit phone number');
+    if (!/^\d{10,15}$/.test(trimmedPhone)) {
+      this.toastr.error('Please enter a valid 10 to 15 digit phone number');
       return;
     }
 
@@ -203,33 +225,53 @@ export class ProfileComponent implements OnInit {
       this.isUploading.set(true);
       this.imageService.uploadImage(this.selectedFile, 'profile').subscribe({
         next: (response) => {
-          this.profile.profileImage = response.imageUrl;
-          localStorage.setItem('profileImageUrl', response.imageUrl);
-          this.userImage = response.imageUrl;
-          this.isUploading.set(false);
-          this.persistProfile();
+          this.userService.updateProfileImage(response.imageUrl).subscribe({
+            next: () => {
+              this.profile.profileImage = response.imageUrl;
+              localStorage.setItem('profileImageUrl', response.imageUrl);
+              this.userImage = response.imageUrl;
+              this.isUploading.set(false);
+              this.persistProfile(trimmedName, trimmedPhone);
+            },
+            error: (err) => {
+              this.isUploading.set(false);
+              this.isSaving.set(false);
+              this.toastr.error(err.error?.message || 'Failed to save profile image');
+            },
+          });
         },
-        error: () => {
+        error: (err) => {
           this.isUploading.set(false);
           this.isSaving.set(false);
-          this.toastr.error('Failed to upload image');
+          this.toastr.error(err.error?.message || 'Failed to upload image');
         },
       });
     } else {
-      this.persistProfile();
+      this.persistProfile(trimmedName, trimmedPhone);
     }
   }
 
-  private persistProfile(): void {
-    this.profileService.updateProfile(this.profile);
-    this.userName = this.profile.fullName;
-    this.userEmail = this.profile.email;
-    this.isEditing.set(false);
-    this.isSaving.set(false);
-    this.selectedFile = null;
-    this.imagePreview = '';
-    this.editBackup = null;
-    this.toastr.success('Profile updated successfully');
+  private persistProfile(trimmedName: string, trimmedPhone: string): void {
+    this.userService.updateProfile({ name: trimmedName, phoneNumber: trimmedPhone }).subscribe({
+      next: () => {
+        this.profile.fullName = trimmedName;
+        this.profile.phoneNumber = trimmedPhone;
+        this.profileService.updateProfile(this.profile);
+        localStorage.setItem('name', trimmedName);
+        this.userName = trimmedName;
+        this.userEmail = this.profile.email;
+        this.isEditing.set(false);
+        this.isSaving.set(false);
+        this.selectedFile = null;
+        this.imagePreview = '';
+        this.editBackup = null;
+        this.toastr.success('Profile updated successfully');
+      },
+      error: (err) => {
+        this.isSaving.set(false);
+        this.toastr.error(err.error?.message || 'Failed to update profile');
+      },
+    });
   }
 
   openAddressForm(): void {
@@ -262,27 +304,64 @@ export class ProfileComponent implements OnInit {
   }
 
   saveAddress(): void {
-    if (!this.newAddress.houseNumber?.trim() || !this.newAddress.area?.trim() || !this.newAddress.city?.trim() || !this.newAddress.pincode?.trim()) {
-      this.toastr.error('Please fill in all required fields');
+    const customerName = this.newAddress.customerName?.trim() || '';
+    const phoneNumber = this.newAddress.phoneNumber?.trim() || '';
+    const houseNumber = this.newAddress.houseNumber?.trim() || '';
+    const area = this.newAddress.area?.trim() || '';
+    const city = this.newAddress.city?.trim() || '';
+    const state = this.newAddress.state?.trim() || '';
+    const pincode = this.newAddress.pincode?.trim() || '';
+
+    if (
+      customerName.length < 2 ||
+      !houseNumber ||
+      area.length < 2 ||
+      city.length < 2 ||
+      state.length < 2 ||
+      !pincode
+    ) {
+      this.toastr.error('Please fill in all required address fields');
       return;
     }
-    if (!/^\d{6}$/.test(this.newAddress.pincode)) {
+    if (!/^\d{10,15}$/.test(phoneNumber)) {
+      this.toastr.error('Please enter a valid 10 to 15 digit contact phone number');
+      return;
+    }
+    if (!/^\d{6}$/.test(pincode)) {
       this.toastr.error('Please enter a valid 6-digit pincode');
       return;
     }
 
+    const payload: SavedAddressModel = {
+      ...this.newAddress,
+      customerName,
+      phoneNumber,
+      houseNumber,
+      area,
+      city,
+      state,
+      pincode,
+      landmark: this.newAddress.landmark?.trim() || '',
+    };
+
+    const editingId = this.editingAddressId();
     this.isSavingAddress.set(true);
-    this.addressService.addAddress(this.newAddress).subscribe({
+
+    const request$ = editingId
+      ? this.addressService.updateAddress(editingId, { ...payload, addressId: editingId })
+      : this.addressService.addAddress(payload);
+
+    request$.subscribe({
       next: () => {
-        this.toastr.success(this.editingAddressId() ? 'Address updated successfully' : 'Address saved successfully');
+        this.toastr.success(editingId ? 'Address updated successfully' : 'Address saved successfully');
         this.showAddressForm.set(false);
         this.editingAddressId.set(null);
         this.isSavingAddress.set(false);
         this.loadAddresses();
       },
-      error: () => {
+      error: (err) => {
         this.isSavingAddress.set(false);
-        this.toastr.error('Failed to save address');
+        this.toastr.error(err.error?.message || 'Failed to save address');
       },
     });
   }
@@ -309,31 +388,6 @@ export class ProfileComponent implements OnInit {
         this.toastr.error('Failed to update default address');
       },
     });
-  }
-
-  changePassword(): void {
-    if (!this.currentPassword) {
-      this.toastr.error('Please enter your current password');
-      return;
-    }
-    if (!this.newPassword || this.newPassword.length < 6) {
-      this.toastr.error('New password must be at least 6 characters');
-      return;
-    }
-    if (this.newPassword !== this.confirmPassword) {
-      this.toastr.error('Passwords do not match');
-      return;
-    }
-    if (this.currentPassword === this.newPassword) {
-      this.toastr.error('New password must be different from current password');
-      return;
-    }
-
-    this.toastr.info('Password change is not supported by the current backend. Please contact support.');
-    this.currentPassword = '';
-    this.newPassword = '';
-    this.confirmPassword = '';
-    this.showPasswordSection.set(false);
   }
 
   getAddressIcon(type: string): string {

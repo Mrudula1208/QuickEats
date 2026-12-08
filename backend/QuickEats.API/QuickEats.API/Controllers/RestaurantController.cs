@@ -1,11 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
 using System.ComponentModel.DataAnnotations;
 using QuickEats.API.DTos.Restaurant;
+using QuickEats.API.Helpers;
 using QuickEats.API.Services.Interfaces;
-using System.Resources;
 
 namespace QuickEats.API.Controllers
 {
@@ -39,6 +38,22 @@ namespace QuickEats.API.Controllers
         }
 
         /// <summary>
+        /// Gets a paged and sorted list of restaurants.
+        /// </summary>
+        [AllowAnonymous]
+        [HttpGet("paged")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetPagedAsync(
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDesc = true)
+        {
+            var result = await _restaurantService.GetPagedAsync(page, pageSize, sortBy, sortDesc);
+            return Ok(result);
+        }
+
+        /// <summary>
         /// Gets a limited selection of featured/high-quality restaurants for the Home page.
         /// </summary>
         /// <remarks>
@@ -68,12 +83,7 @@ namespace QuickEats.API.Controllers
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> GetRecommended([FromQuery, Range(1, 12)] int count = 6)
         {
-            int? customerId = null;
-            var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-            if (userIdClaim != null && int.TryParse(userIdClaim.Value, out var uid))
-            {
-                customerId = uid;
-            }
+            int? customerId = User.TryGetUserId(out var uid) ? uid : null;
 
             var recommendations = await _restaurantService.GetRecommendedAsync(customerId, count);
             return Ok(recommendations);
@@ -130,8 +140,9 @@ namespace QuickEats.API.Controllers
         [HttpGet("mine")]
         public async Task<IActionResult> GetMine()
         {
-            var ownerId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var ownerId))
+                return Forbid();
+
             var restaurants = await _restaurantService.GetByOwnerIdAsync(ownerId);
             return Ok(restaurants);
         }
@@ -147,8 +158,14 @@ namespace QuickEats.API.Controllers
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> Create(CreateRestaurantDto dto)
         {
-            var ownerId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var ownerId))
+                return Forbid();
+
+            if (!User.IsInRole("Admin"))
+            {
+                dto.IsFeatured = false;
+            }
+
             await _restaurantService.CreateAsync(dto, ownerId);
             return Ok(new { message = "Restaurant created successfully." });
         }
@@ -167,6 +184,13 @@ namespace QuickEats.API.Controllers
         {
             if (User.IsInRole("Owner") && !await IsOwnerOfRestaurant(id))
                 return Forbid();
+
+            if (!User.IsInRole("Admin"))
+            {
+                var existing = await _restaurantService.GetByIdAsync(id);
+                dto.IsFeatured = existing?.IsFeatured ?? false;
+            }
+
             await _restaurantService.UpdateAsync(id, dto);
             return Ok(new { message = "Restaurant updated successfully." });
         }
@@ -208,10 +232,10 @@ namespace QuickEats.API.Controllers
 
         private async Task<bool> IsOwnerOfRestaurant(int restaurantId)
         {
-            var ownerId = int.Parse(
-                User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-            var restaurants = await _restaurantService.GetByOwnerIdAsync(ownerId);
-            return restaurants.Any(r => r.Id == restaurantId);
+            if (!User.TryGetUserId(out var ownerId))
+                return false;
+
+            return await _restaurantService.IsOwnerAsync(restaurantId, ownerId);
         }
     }
 }

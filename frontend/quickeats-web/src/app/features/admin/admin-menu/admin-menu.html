@@ -225,7 +225,7 @@
                     <div class="menu-item-cell">
                       <div class="item-thumb-wrap">
                         @if (menu.imageUrl) {
-                          <img [src]="menu.imageUrl" [alt]="menu.name" class="item-thumb">
+                          <img [src]="menu.imageUrl | imageUrl" [alt]="menu.name" class="item-thumb">
                         } @else {
                           <div class="item-thumb-placeholder">
                             <span class="material-icons">fastfood</span>
@@ -369,7 +369,7 @@
         <div class="delete-preview-card">
           <div class="dp-thumb">
             @if (itemToDelete()?.imageUrl) {
-              <img [src]="itemToDelete()?.imageUrl" [alt]="itemToDelete()?.name">
+              <img [src]="itemToDelete()?.imageUrl | imageUrl" [alt]="itemToDelete()?.name">
             } @else {
               <span class="material-icons">fastfood</span>
             }

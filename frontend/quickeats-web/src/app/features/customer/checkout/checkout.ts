@@ -10,6 +10,7 @@ import { SavedAddressService } from '../../../core/services/saved-address.servic
 import { CheckoutModel } from '../../../core/models/checkout.model';
 import { CartItem } from '../../../core/models/cart-item.model';
 import { SavedAddressModel } from '../../../core/models/saved-address.model';
+import { environment } from '../../../../environments/environment';
 import { ToastrService } from 'ngx-toastr';
 
 @Component({
@@ -28,6 +29,8 @@ export class CheckoutComponent {
   selectedAddressId: number | null = null;
   showAddAddress = false;
   isPlacing = false;
+  isLoadingSettings = signal(false);
+  isOnlinePaymentAvailable = !environment.production;
 
   newAddress: SavedAddressModel = {
     addressId: 0,
@@ -76,16 +79,27 @@ export class CheckoutComponent {
 
   loadRestaurantSettings(): void {
     const firstItem = this.customerCartItems()[0];
-    if (!firstItem) return;
+    if (!firstItem) {
+      this.isLoadingSettings.set(false);
+      return;
+    }
 
+    this.isLoadingSettings.set(true);
     this.restaurantService
       .getRestaurantById(firstItem.menu.restaurantId)
       .subscribe({
         next: (data) => {
           this.cartService.setDeliverySettings(data.deliveryCharge, 500, data.minimumOrder);
+          if (this.cartService.revalidateAppliedCoupon()) {
+            this.toastr.info('Applied coupon was removed because your cart no longer qualifies.');
+          }
           this.calculateBill();
+          this.isLoadingSettings.set(false);
         },
-        error: () => {}
+        error: () => {
+          this.isLoadingSettings.set(false);
+          this.toastr.warning('Could not refresh restaurant delivery settings.');
+        }
       });
   }
 
@@ -115,14 +129,48 @@ export class CheckoutComponent {
   }
 
   saveNewAddress(): void {
-    if (!this.newAddress.houseNumber || !this.newAddress.area || !this.newAddress.city || !this.newAddress.phoneNumber) {
-      this.toastr.warning('Please fill in required address fields');
+    const customerName = this.newAddress.customerName?.trim() || '';
+    const phoneNumber = this.newAddress.phoneNumber?.trim() || '';
+    const houseNumber = this.newAddress.houseNumber?.trim() || '';
+    const area = this.newAddress.area?.trim() || '';
+    const city = this.newAddress.city?.trim() || '';
+    const state = this.newAddress.state?.trim() || '';
+    const pincode = this.newAddress.pincode?.trim() || '';
+
+    if (
+      customerName.length < 2 ||
+      !houseNumber ||
+      area.length < 2 ||
+      city.length < 2 ||
+      state.length < 2 ||
+      !pincode
+    ) {
+      this.toastr.warning('Please fill in all required address fields');
       return;
     }
-    this.savedAddressService.addAddress(this.newAddress).subscribe({
-      next: (saved) => {
-        this.savedAddresses.set([...this.savedAddresses(), saved]);
-        this.selectAddress(saved);
+    if (!/^\d{10,15}$/.test(phoneNumber)) {
+      this.toastr.warning('Please enter a valid 10 to 15 digit phone number');
+      return;
+    }
+    if (!/^\d{6}$/.test(pincode)) {
+      this.toastr.warning('Please enter a valid 6-digit pincode');
+      return;
+    }
+
+    const sanitizedAddress: SavedAddressModel = {
+      ...this.newAddress,
+      customerName,
+      phoneNumber,
+      houseNumber,
+      area,
+      city,
+      state,
+      pincode,
+      landmark: this.newAddress.landmark?.trim() || ''
+    };
+    const createdCopy: SavedAddressModel = { ...sanitizedAddress };
+    this.savedAddressService.addAddress(sanitizedAddress).subscribe({
+      next: () => {
         this.showAddAddress = false;
         this.newAddress = {
           addressId: 0, customerName: '', phoneNumber: '', houseNumber: '',
@@ -130,12 +178,35 @@ export class CheckoutComponent {
           addressType: 'Home', isDefault: false
         };
         this.toastr.success('Address saved successfully');
+        this.savedAddressService.getAddresses().subscribe({
+          next: (data) => {
+            this.savedAddresses.set(data);
+            const matched = data.find(
+              a => a.houseNumber === createdCopy.houseNumber
+                && a.area === createdCopy.area
+                && a.phoneNumber === createdCopy.phoneNumber
+            ) ?? data[data.length - 1];
+            if (matched) {
+              this.selectAddress(matched);
+            }
+          },
+          error: () => {
+            this.savedAddresses.set([...this.savedAddresses(), createdCopy]);
+            this.selectAddress(createdCopy);
+          }
+        });
       },
       error: () => { this.toastr.error('Failed to save address'); }
     });
   }
 
   selectPayment(method: string): void {
+    if (!this.isOnlinePaymentAvailable && method !== 'Cash On Delivery') {
+      this.customerCheckout.paymentMethod = 'Cash On Delivery';
+      this.toastr.info('Online payments (UPI / Card) are currently unavailable in Production because no payment gateway is configured. Please use Cash on Delivery.');
+      return;
+    }
+
     this.customerCheckout.paymentMethod = method;
   }
 
@@ -164,6 +235,7 @@ export class CheckoutComponent {
   }
 
   calculateBill(): void {
+    this.cartService.revalidateAppliedCoupon();
     this.customerCheckout.subTotal = this.cartService.getFoodTotal();
     this.customerCheckout.gstAmount = this.cartService.getGstAmount();
     this.customerCheckout.platformFee = this.cartService.getPlatformFee();
@@ -171,15 +243,23 @@ export class CheckoutComponent {
     this.customerCheckout.discountAmount = this.cartService.getCouponDiscount();
     this.customerCheckout.couponCode = this.cartService.getCouponCode();
     this.customerCheckout.rewardPoints = Math.floor(this.customerCheckout.subTotal / 100);
-    this.customerCheckout.grandTotal =
+    this.customerCheckout.grandTotal = Math.max(
+      0,
       this.customerCheckout.subTotal +
-      this.customerCheckout.gstAmount +
-      this.customerCheckout.deliveryCharge +
-      this.customerCheckout.platformFee -
-      this.customerCheckout.discountAmount;
+        this.customerCheckout.gstAmount +
+        this.customerCheckout.deliveryCharge +
+        this.customerCheckout.platformFee -
+        this.customerCheckout.discountAmount
+    );
   }
 
   placeOrder(): void {
+    if (this.isLoadingSettings()) {
+      this.toastr.info('Loading restaurant delivery settings. Please wait a moment.');
+      return;
+    }
+
+    this.calculateBill();
     this.submitted = true;
     this.isPlacing = true;
 
@@ -190,6 +270,7 @@ export class CheckoutComponent {
 
     this.checkoutService.saveCheckoutDetails(this.customerCheckout);
 
+    this.checkoutData.setPendingOrderId(null);
     this.checkoutData.address =
       this.customerCheckout.deliveryAddress +
       (this.customerCheckout.landmark ? ', ' + this.customerCheckout.landmark : '');

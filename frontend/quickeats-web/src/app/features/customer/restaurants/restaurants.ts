@@ -12,11 +12,13 @@ import { WishlistService } from '../../../core/services/wishlist.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { RestaurantFavoritesService } from '../../../core/services/restaurant-favorites.service';
 import { ToastrService } from 'ngx-toastr';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
+import { resolveImageUrl } from '../../../core/utils/image-url.util';
 
 @Component({
   selector: 'app-restaurants',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, ImageUrlPipe],
   templateUrl: './restaurants.html',
   styleUrl: './restaurants.scss'
 })
@@ -437,7 +439,10 @@ export class RestaurantsComponent implements OnInit {
       this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
       return;
     }
-    this.cartService.addToCart(dish);
+    if (!this.cartService.addToCart(dish)) {
+      this.toastr.warning('Your cart contains items from another restaurant. Clear your cart first to switch restaurants.');
+      return;
+    }
     this.toastr.success(`${dish.name} added to cart!`);
   }
 
@@ -510,10 +515,10 @@ export class RestaurantsComponent implements OnInit {
              m.imageUrl
       );
       if (matchingDish && matchingDish.imageUrl) {
-        return matchingDish.imageUrl;
+        return resolveImageUrl(matchingDish.imageUrl);
       }
     }
-    return restaurant.imageUrl || 'assets/images/restaurants/dominos.jpg';
+    return resolveImageUrl(restaurant.imageUrl) || 'assets/images/restaurants/dominos.jpg';
   }
 
   getRestaurantCuisines(restaurantId: number): string {

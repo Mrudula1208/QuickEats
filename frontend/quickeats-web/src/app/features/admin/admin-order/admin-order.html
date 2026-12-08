@@ -68,50 +68,57 @@
           type="text"
           placeholder="Search by Order #, Customer, Phone, Restaurant, Partner..."
           [ngModel]="searchText()"
-          (ngModelChange)="searchText.set($event)"
+          (ngModelChange)="onSearchChange($event)"
           class="search-input">
         @if (searchText()) {
-          <button class="clear-btn" (click)="searchText.set('')">
+          <button class="clear-btn" (click)="onSearchChange('')">
             <span class="material-icons">close</span>
           </button>
         }
       </div>
 
+      <select class="pagination-size-select" [ngModel]="sortBy()" (ngModelChange)="onSortChange($event)" aria-label="Sort orders">
+        <option value="createdAt">Newest First</option>
+        <option value="totalAmount">Highest Amount</option>
+        <option value="status">Status</option>
+        <option value="id">Order ID</option>
+      </select>
+
       <div class="ao-status-tabs">
         <button
           class="tab-btn"
           [class.active]="selectedStatus() === 'all'"
-          (click)="selectedStatus.set('all')">
+          (click)="onStatusChange('all')">
           All Orders
         </button>
         <button
           class="tab-btn"
           [class.active]="selectedStatus() === 'pending'"
-          (click)="selectedStatus.set('pending')">
+          (click)="onStatusChange('pending')">
           Pending
         </button>
         <button
           class="tab-btn"
           [class.active]="selectedStatus() === 'preparing'"
-          (click)="selectedStatus.set('preparing')">
+          (click)="onStatusChange('preparing')">
           Preparing
         </button>
         <button
           class="tab-btn"
           [class.active]="selectedStatus() === 'ready for pickup'"
-          (click)="selectedStatus.set('ready for pickup')">
+          (click)="onStatusChange('ready for pickup')">
           Ready for Pickup
         </button>
         <button
           class="tab-btn"
           [class.active]="selectedStatus() === 'outfordelivery'"
-          (click)="selectedStatus.set('outfordelivery')">
+          (click)="onStatusChange('outfordelivery')">
           Out for Delivery
         </button>
         <button
           class="tab-btn"
           [class.active]="selectedStatus() === 'delivered'"
-          (click)="selectedStatus.set('delivered')">
+          (click)="onStatusChange('delivered')">
           Delivered
         </button>
       </div>
@@ -134,7 +141,7 @@
           Retry
         </button>
       </div>
-    } @else if (filteredOrders().length === 0) {
+    } @else if (orders().length === 0) {
       <div class="ao-state-card empty-card">
         <span class="material-icons state-icon">inbox</span>
         <h3>No Orders Found</h3>
@@ -158,7 +165,7 @@
               </tr>
             </thead>
             <tbody>
-              @for (order of displayedOrders(); track order.id) {
+              @for (order of orders(); track order.id) {
                 <tr>
                   <!-- Order ID -->
                   <td>
@@ -276,26 +283,28 @@
           </table>
         </div>
 
-        <!-- Pagination Controls -->
-        @if (filteredOrders().length > 10) {
-          <div class="table-pagination-footer">
-            <span class="pagination-info">
-              Showing <strong>{{ displayedOrders().length }}</strong> of <strong>{{ filteredOrders().length }}</strong> orders
-            </span>
-            <div class="pagination-actions">
-              @if (hasMore()) {
-                <button class="btn-pagination btn-show-more" (click)="showMore()">
-                  <span class="material-icons">expand_more</span>
-                  Show More (+10)
-                </button>
-              }
-              <button class="btn-pagination btn-show-all" (click)="toggleShowAll()">
-                <span class="material-icons">{{ showAll() ? 'unfold_less' : 'unfold_more' }}</span>
-                {{ showAll() ? 'Collapse to 10' : 'Show All (' + filteredOrders().length + ')' }}
-              </button>
-            </div>
+        <!-- Server-Side Pagination Controls -->
+        <div class="table-pagination-footer">
+          <span class="pagination-info">
+            Showing <strong>{{ startRecord() }}–{{ endRecord() }}</strong> of <strong>{{ totalCount() }}</strong> orders
+          </span>
+          <div class="pagination-actions">
+            <select class="pagination-size-select" [ngModel]="pageSize()" (ngModelChange)="onPageSizeChange($event)" aria-label="Orders per page">
+              <option [ngValue]="10">10 / page</option>
+              <option [ngValue]="20">20 / page</option>
+              <option [ngValue]="50">50 / page</option>
+            </select>
+            <button class="btn-pagination btn-show-all" [disabled]="currentPage() <= 1 || isLoading()" (click)="goToPage(currentPage() - 1)">
+              <span class="material-icons">chevron_left</span>
+              Previous
+            </button>
+            <span class="pagination-page-label">Page {{ currentPage() }} of {{ totalPages() }}</span>
+            <button class="btn-pagination btn-show-more" [disabled]="currentPage() >= totalPages() || isLoading()" (click)="goToPage(currentPage() + 1)">
+              Next
+              <span class="material-icons">chevron_right</span>
+            </button>
           </div>
-        }
+        </div>
       </div>
     }
 

@@ -3,11 +3,13 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { ToastrService } from 'ngx-toastr';
+import { AuthService } from '../core/services/auth.service';
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
   const toastr = inject(ToastrService);
   const router = inject(Router);
+  const authService = inject(AuthService);
 
   return next(req).pipe(
     catchError((error: HttpErrorResponse) => {
@@ -55,14 +57,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             break;
           }
 
-          toastr.warning('Session expired. Please login again.', 'Unauthorized');
-          localStorage.removeItem('token');
-          localStorage.removeItem('userId');
-          localStorage.removeItem('name');
-          localStorage.removeItem('email');
-          localStorage.removeItem('role');
-          localStorage.removeItem('profileImageUrl');
-          router.navigate(['/login']);
+          if (authService.handleUnauthorized(router.url)) {
+            toastr.warning('Session expired. Please login again.', 'Unauthorized');
+          }
           break;
 
         case 403:

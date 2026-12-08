@@ -1,4 +1,4 @@
-﻿using QuickEats.API.DTOs;
+using QuickEats.API.DTOs;
 
 namespace QuickEats.API.Services.Interfaces
 {
@@ -10,6 +10,8 @@ namespace QuickEats.API.Services.Interfaces
 
         // Read Owner Dashboard (filtered to owner's restaurants only).
         Task<DashboardDto> GetOwnerDashboardAsync(int ownerId);
+
+        Task<AdminDashboardOverviewDto> GetAdminOverviewAsync();
 
     }
 }

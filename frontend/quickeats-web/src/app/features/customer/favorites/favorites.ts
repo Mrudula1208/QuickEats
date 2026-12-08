@@ -6,6 +6,7 @@ import { FavoriteModel } from '../../../core/models/favorite.model';
 import { RestaurantService } from '../../../core/services/restaurant.service';
 import { Restaurant } from '../../../core/models/restaurant.model';
 import { ToastrService } from 'ngx-toastr';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 export interface FavoriteWithRestaurant extends FavoriteModel {
   rating: number;
@@ -18,7 +19,7 @@ export interface FavoriteWithRestaurant extends FavoriteModel {
 @Component({
   selector: 'app-favorites',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, ImageUrlPipe],
   templateUrl: './favorites.html',
   styleUrl: './favorites.scss'
 })

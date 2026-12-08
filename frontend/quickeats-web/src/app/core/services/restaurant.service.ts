@@ -57,20 +57,20 @@ export class RestaurantService {
     return this.http.get<Restaurant[]>(`${this.apiUrl}/mine`);
   }
 
-  addRestaurant(restaurant: Restaurant): Observable<Restaurant> {
-    return this.http.post<Restaurant>(this.apiUrl, restaurant);
+  addRestaurant(restaurant: Restaurant): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(this.apiUrl, restaurant);
   }
 
-  deleteRestaurant(id: number): Observable<any> {
-    return this.http.delete(`${this.apiUrl}/${id}`);
+  deleteRestaurant(id: number): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(`${this.apiUrl}/${id}`);
   }
 
-  updateRestaurant(restaurant: Restaurant): Observable<Restaurant> {
-    return this.http.put<Restaurant>(`${this.apiUrl}/${restaurant.id}`, restaurant);
+  updateRestaurant(restaurant: Restaurant): Observable<{ message: string }> {
+    return this.http.put<{ message: string }>(`${this.apiUrl}/${restaurant.id}`, restaurant);
   }
 
   // Toggle restaurant active/inactive status.
-  toggleStatus(id: number): Observable<any> {
-    return this.http.patch(`${this.apiUrl}/${id}/toggle-status`, {});
+  toggleStatus(id: number): Observable<{ message: string }> {
+    return this.http.patch<{ message: string }>(`${this.apiUrl}/${id}/toggle-status`, {});
   }
 }

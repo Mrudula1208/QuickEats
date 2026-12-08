@@ -33,13 +33,20 @@ namespace QuickEats.API.Services
 
         public async Task<IEnumerable<WishlistResponseDto>> GetByUserIdAsync(int userId)
         {
-            var items = await _wishlistRepository.GetByUserIdAsync(userId);
+            var items = (await _wishlistRepository.GetByUserIdAsync(userId)).ToList();
+            if (items.Count == 0)
+            {
+                return new List<WishlistResponseDto>();
+            }
+
+            var restaurantsById = await _restaurantRepository.GetByIdsAsync(
+                items.Select(i => i.RestaurantId));
 
             var response = new List<WishlistResponseDto>();
 
             foreach (var item in items)
             {
-                var restaurant = await _restaurantRepository.GetByIdAsync(item.RestaurantId);
+                restaurantsById.TryGetValue(item.RestaurantId, out var restaurant);
 
                 response.Add(new WishlistResponseDto
                 {
@@ -95,9 +102,7 @@ namespace QuickEats.API.Services
 
         public async Task DeleteByMenuAsync(int userId, int menuId)
         {
-            var items = await _wishlistRepository.GetByUserIdAsync(userId);
-
-            var item = items.FirstOrDefault(x => x.MenuId == menuId);
+            var item = await _wishlistRepository.GetByUserAndMenuAsync(userId, menuId);
 
             if (item == null)
             {

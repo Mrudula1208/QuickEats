@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using QuickEats.API.Common;
 using QuickEats.API.DTos.Auth;
 using QuickEats.API.DTos.User;
 using QuickEats.API.Exceptions;
@@ -27,21 +28,41 @@ namespace QuickEats.API.Services
 
         public async Task RegisterAsync(RegisterRequestDto request)
         {
-            var existingUser = await _userRepository.GetByEmailAsync(request.Email);
+            var requestedRole = string.IsNullOrWhiteSpace(request.Role)
+                ? "Customer"
+                : request.Role.Trim();
+
+            string normalizedRole;
+            if (string.Equals(requestedRole, "Customer", StringComparison.OrdinalIgnoreCase))
+            {
+                normalizedRole = "Customer";
+            }
+            else if (string.Equals(requestedRole, "Owner", StringComparison.OrdinalIgnoreCase))
+            {
+                normalizedRole = "Owner";
+            }
+            else
+            {
+                throw new BadRequestException("Public registration is allowed only for Customer or Owner accounts.");
+            }
+
+            var normalizedEmail = request.Email.Trim();
+            var existingUser = await _userRepository.GetByEmailAsync(normalizedEmail);
 
             if (existingUser != null)
             {
                 throw new BadRequestException("User already exists");
             }
 
+            // Customer accounts are active immediately; Owner accounts require Admin approval first.
             var user = new User
             {
-                Name = request.Name,
-                Email = request.Email,
-                PhoneNumber = request.PhoneNumber,
+                Name = request.Name.Trim(),
+                Email = normalizedEmail,
+                PhoneNumber = request.PhoneNumber.Trim(),
                 PasswordHash = PasswordHasher.Hash(request.Password),
-                Role = request.Role,
-                IsActive = true
+                Role = normalizedRole,
+                IsActive = string.Equals(normalizedRole, "Customer", StringComparison.Ordinal)
             };
             await _userRepository.AddAsync(user);
             await _userRepository.SaveChangesAsync();
@@ -98,14 +119,29 @@ namespace QuickEats.API.Services
                 throw new NotFoundException("User not found");
             }
 
-            user.ProfileImageUrl = imageUrl;
+            user.ProfileImageUrl = imageUrl?.Trim() ?? string.Empty;
+            await _userRepository.UpdateAsync(user);
+            await _userRepository.SaveChangesAsync();
+        }
+
+        public async Task UpdateProfileAsync(int userId, UpdateProfileDto dto)
+        {
+            var user = await _userRepository.GetByIdAsync(userId);
+            if (user == null)
+            {
+                throw new NotFoundException("User not found");
+            }
+
+            user.Name = dto.Name.Trim();
+            user.PhoneNumber = dto.PhoneNumber.Trim();
             await _userRepository.UpdateAsync(user);
             await _userRepository.SaveChangesAsync();
         }
 
         public async Task<int> CreateDeliveryPartnerAsync(CreateDeliveryPartnerDto request)
         {
-            var existing = await _userRepository.GetByEmailAsync(request.Email);
+            var normalizedEmail = request.Email.Trim();
+            var existing = await _userRepository.GetByEmailAsync(normalizedEmail);
             if (existing != null)
             {
                 throw new BadRequestException("A user with this email already exists.");
@@ -113,9 +149,9 @@ namespace QuickEats.API.Services
 
             var user = new User
             {
-                Name = request.Name,
-                Email = request.Email,
-                PhoneNumber = request.PhoneNumber,
+                Name = request.Name.Trim(),
+                Email = normalizedEmail,
+                PhoneNumber = request.PhoneNumber.Trim(),
                 PasswordHash = PasswordHasher.Hash(request.Password),
                 Role = "DeliveryPartner",
                 IsActive = true,
@@ -150,6 +186,30 @@ namespace QuickEats.API.Services
         {
             var users = await _userRepository.GetAllAsync();
             return users.Select(ToResponseDto).ToList();
+        }
+
+        public async Task<PagedResult<UserResponseDto>> GetPagedAsync(
+            int page,
+            int pageSize,
+            string? sortBy,
+            bool sortDesc,
+            string? search = null,
+            string? role = null,
+            bool? isActive = null)
+        {
+            var pagedResult = await _userRepository.GetPagedAsync(page, pageSize, sortBy, sortDesc, search, role, isActive);
+            return new PagedResult<UserResponseDto>
+            {
+                Items = pagedResult.Items.Select(ToResponseDto).ToList(),
+                TotalCount = pagedResult.TotalCount,
+                Page = pagedResult.Page,
+                PageSize = pagedResult.PageSize
+            };
+        }
+
+        public async Task<UserSummaryDto> GetSummaryAsync()
+        {
+            return await _userRepository.GetSummaryAsync();
         }
 
         public async Task<UserResponseDto?> GetByIdAsync(int id)

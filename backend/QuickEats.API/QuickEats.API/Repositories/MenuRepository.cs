@@ -23,19 +23,22 @@ namespace QuickEats.API.Repositories
 
         public async Task<IEnumerable<MenuItem>> GetTrendingAsync(int count)
         {
-            // PRIMARY: real popularity = total ordered quantity per dish.
-            // This is real aggregate data from the OrderItems table, never fabricated.
+            // PRIMARY: real popularity = total ordered quantity per available dish
+            // at active restaurants, excluding Cancelled orders.
             var popularIds = await _context.OrderItems
+                .AsNoTracking()
+                .Where(oi =>
+                    oi.Order.Status != "Cancelled" &&
+                    oi.MenuItem.IsAvailable &&
+                    oi.MenuItem.Restaurant.IsActive)
                 .GroupBy(oi => oi.MenuItemId)
                 .Select(g => new { MenuItemId = g.Key, TotalOrdered = g.Sum(oi => oi.Quantity) })
                 .OrderByDescending(g => g.TotalOrdered)
                 .Take(count)
                 .ToListAsync();
 
-            // FALLBACK: when the database has no order history yet, there is no real
-            // popularity data to rank by. In that case we return manually flagged
-            // bestseller dishes first, then the most recent available dishes. No fake
-            // popularity numbers are fabricated - TotalOrdered simply stays 0.
+            // FALLBACK: when no qualifying order history exists yet, return active bestseller
+            // dishes first, then most recent available dishes.
             if (popularIds.Count == 0)
             {
                 return await _context.MenuItems
@@ -48,27 +51,22 @@ namespace QuickEats.API.Repositories
                     .ToListAsync();
             }
 
+            var targetIds = popularIds.Select(p => p.MenuItemId).ToList();
             var menuItems = await _context.MenuItems
                 .AsNoTracking()
                 .Include(m => m.Restaurant)
-                .Where(m => m.IsAvailable && m.Restaurant.IsActive && popularIds.Select(p => p.MenuItemId).Contains(m.Id))
+                .Where(m => targetIds.Contains(m.Id))
                 .ToListAsync();
 
-            // Attach the real popularity count so it can be exposed on the DTO.
-            foreach (var item in menuItems)
-            {
-                var popularity = popularIds.FirstOrDefault(p => p.MenuItemId == item.Id);
-                item.TotalOrdered = popularity?.TotalOrdered ?? 0;
-            }
-
-            // Re-order by the popularity ranking computed above so the result is
-            // deterministic and truly ordered by number of times ordered.
+            var menuItemsById = menuItems.ToDictionary(m => m.Id);
             var ordered = new List<MenuItem>();
             foreach (var popular in popularIds)
             {
-                var item = menuItems.FirstOrDefault(m => m.Id == popular.MenuItemId);
-                if (item != null)
+                if (menuItemsById.TryGetValue(popular.MenuItemId, out var item))
+                {
+                    item.TotalOrdered = popular.TotalOrdered;
                     ordered.Add(item);
+                }
             }
 
             return ordered;
@@ -76,6 +74,9 @@ namespace QuickEats.API.Repositories
 
         public async Task<PagedResult<MenuItem>> GetPagedAsync(int page, int pageSize, string? sortBy, bool sortDesc)
         {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
             var query = _context.MenuItems
                 .AsNoTracking()
                 .AsQueryable();
@@ -106,6 +107,20 @@ namespace QuickEats.API.Repositories
         {
             return await _context.MenuItems.FirstOrDefaultAsync(m => m.Id == id);
         }
+
+        public async Task<Dictionary<int, MenuItem>> GetByIdsAsync(IEnumerable<int> ids)
+        {
+            var idList = ids.Distinct().ToList();
+            if (idList.Count == 0)
+            {
+                return new Dictionary<int, MenuItem>();
+            }
+
+            return await _context.MenuItems
+                .AsNoTracking()
+                .Where(m => idList.Contains(m.Id))
+                .ToDictionaryAsync(m => m.Id);
+        }
       
 
         public async Task<IEnumerable<MenuItem>> GetByRestaurantIdAsync(int restaurantId)
@@ -114,6 +129,35 @@ namespace QuickEats.API.Repositories
                 .AsNoTracking()
                 .Where(m => m.RestaurantId == restaurantId)
                 .ToListAsync();
+        }
+
+        public async Task<IEnumerable<string>> GetDistinctCategoriesAsync()
+        {
+            return await _context.MenuItems
+                .AsNoTracking()
+                .Where(m => !string.IsNullOrWhiteSpace(m.Category))
+                .Select(m => m.Category)
+                .Distinct()
+                .OrderBy(c => c)
+                .ToListAsync();
+        }
+
+        public async Task<Dictionary<string, int>> GetCategoryCountsAsync()
+        {
+            return await _context.MenuItems
+                .AsNoTracking()
+                .Where(m => !string.IsNullOrEmpty(m.Category))
+                .GroupBy(m => m.Category.ToLower())
+                .Select(g => new { Category = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.Category, x => x.Count);
+        }
+
+        public async Task<int> CountByCategoryAsync(string categoryName)
+        {
+            var normalized = categoryName.Trim().ToLower();
+            return await _context.MenuItems
+                .AsNoTracking()
+                .CountAsync(m => m.Category.ToLower() == normalized);
         }
         public async Task AddAsync(MenuItem menuItem)
         {

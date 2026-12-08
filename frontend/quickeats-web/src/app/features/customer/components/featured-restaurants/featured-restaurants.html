@@ -21,7 +21,7 @@
     <div class="restaurant-card" [routerLink]="['/restaurants', restaurant.id]">
       <!-- Restaurant Image -->
       <div class="image-container">
-        <img [src]="restaurant.imageUrl" [alt]="restaurant.name" loading="lazy">
+        <img [src]="restaurant.imageUrl | imageUrl" [alt]="restaurant.name" loading="lazy">
 
         @if (restaurant.isOpenNow) {
           <span class="discount-badge">

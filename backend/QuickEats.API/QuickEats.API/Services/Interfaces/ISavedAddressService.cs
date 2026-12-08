@@ -17,6 +17,10 @@ namespace QuickEats.API.Services.Interfaces
 
         Task CreateAsync(int userId, CreateAddressDto dto);
 
+        // Update one Address.
+
+        Task UpdateAsync(int userId, int addressId, CreateAddressDto dto);
+
         // Delete one Address.
 
         Task DeleteAsync(int userId, int addressId);

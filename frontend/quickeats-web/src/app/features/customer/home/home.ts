@@ -18,6 +18,7 @@ import { RestaurantFavoritesService } from '../../../core/services/restaurant-fa
 import { WishlistService } from '../../../core/services/wishlist.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { ToastrService } from 'ngx-toastr';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 // Location flow states for the "Near You" section.
 // idle = user has not been asked for location yet.
@@ -29,7 +30,8 @@ type NearbyState = 'idle' | 'loading' | 'ready' | 'denied' | 'unavailable' | 'er
   imports: [
     CommonModule,
     FormsModule,
-    RouterLink
+    RouterLink,
+    ImageUrlPipe
   ],
   templateUrl: './home.html',
   styleUrl: './home.scss'
@@ -342,7 +344,10 @@ export class Home implements OnInit {
       this.router.navigate(['/login'], { queryParams: { returnUrl: '/' } });
       return;
     }
-    this.cartService.addToCart(item);
+    if (!this.cartService.addToCart(item)) {
+      this.toastr.warning('Your cart contains items from another restaurant. Clear your cart first to switch restaurants.');
+      return;
+    }
     this.toastr.success(`${item.name} added to cart!`);
   }
 

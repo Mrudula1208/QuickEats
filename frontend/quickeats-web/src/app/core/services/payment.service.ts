@@ -4,7 +4,7 @@ import { environment } from '../../../environments/environment';
 // Tells Angular that this file is a Service
 // and Angular can create this Service automatically.
 
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 // HttpClient
 // Used to send HTTP requests to the ASP.NET Core Backend.
 //
@@ -22,8 +22,17 @@ import { Observable } from 'rxjs';
 // so the result does not come immediately.
 
 import { Payment } from '../models/payment.model';
+import { PagedResult } from '../models/paged-result.model';
 // Payment
 // Defines the structure of one Payment object.
+
+export interface PaymentSummary {
+  totalCount: number;
+  totalAmount: number;
+  successfulCount: number;
+  pendingCount: number;
+  failedCount: number;
+}
 
 
 @Injectable({
@@ -87,6 +96,42 @@ export class PaymentService {
 
   }
 
+  // Get paged payments from Backend (Admin only).
+  getPagedPayments(
+    page = 1,
+    pageSize = 20,
+    sortBy?: string,
+    sortDesc = true,
+    search?: string,
+    status?: string,
+    method?: string
+  ): Observable<PagedResult<Payment>> {
+    const safePage = Math.max(1, page);
+    const safePageSize = Math.min(100, Math.max(1, pageSize));
+    let params = new HttpParams()
+      .set('page', safePage)
+      .set('pageSize', safePageSize)
+      .set('sortDesc', sortDesc);
+    if (sortBy) {
+      params = params.set('sortBy', sortBy);
+    }
+    if (search && search.trim()) {
+      params = params.set('search', search.trim());
+    }
+    if (status && status !== 'All') {
+      params = params.set('status', status);
+    }
+    if (method && method !== 'All') {
+      params = params.set('method', method);
+    }
+    return this.http.get<PagedResult<Payment>>(`${this.apiUrl}/paged`, { params });
+  }
+
+  // Get aggregate payment ledger counts & totals (Admin only).
+  getPaymentSummary(): Observable<PaymentSummary> {
+    return this.http.get<PaymentSummary>(`${this.apiUrl}/summary`);
+  }
+
   // Get payments for a specific user.
   getUserPayments(userId: number): Observable<Payment[]> {
 
@@ -96,12 +141,17 @@ export class PaymentService {
 
   }
 
+  // Get the active/latest payment for a specific order.
+  getPaymentByOrderId(orderId: number): Observable<Payment> {
+    return this.http.get<Payment>(`${this.apiUrl}/order/${orderId}`);
+  }
+
 
   // Create a new payment.
   addPayment(
     orderId: number,
     paymentMethod: string
-  ): Observable<any> {
+  ): Observable<{ message: string; paymentStatus?: string; paymentMethod?: string; orderId?: number }> {
 
     // Object sent to Backend.
     // Property names must match
@@ -113,7 +163,7 @@ export class PaymentService {
 
     // POST
     // Creates a new payment on Backend.
-    return this.http.post(
+    return this.http.post<{ message: string; paymentStatus?: string; paymentMethod?: string; orderId?: number }>(
       this.apiUrl,
       data
     );
@@ -123,14 +173,9 @@ export class PaymentService {
 
   // Update Payment Status.
   updatePaymentStatus(
-
-    // ID of the payment we want to update.
     paymentId: number,
-
-    // New status of the payment.
     newStatus: string
-
-  ): Observable<any> {
+  ): Observable<{ message: string }> {
 
     // Create the object that Backend expects.
     //
@@ -159,7 +204,7 @@ export class PaymentService {
     // URL becomes:
     // /api/Payment/5
 
-    return this.http.put(
+    return this.http.put<{ message: string }>(
 
       `${this.apiUrl}/${paymentId}`,
 
@@ -172,11 +217,8 @@ export class PaymentService {
 
   // Delete Payment.
   deletePayment(
-
-    // ID of payment to delete.
     paymentId: number
-
-  ): Observable<any> {
+  ): Observable<{ message: string }> {
 
     // Send DELETE request to Backend.
     //
@@ -186,7 +228,7 @@ export class PaymentService {
     // Backend URL:
     // /api/Payment/5
 
-    return this.http.delete(
+    return this.http.delete<{ message: string }>(
 
       `${this.apiUrl}/${paymentId}`
 

@@ -1,12 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using QuickEats.API.DTos.Review;
+using QuickEats.API.Helpers;
 using QuickEats.API.Services.Interfaces;
 using System.Security.Claims;
 
 namespace QuickEats.API.Controllers
 {
     [Tags("Reviews")]
+    [Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class ReviewController : ControllerBase
@@ -32,6 +34,34 @@ namespace QuickEats.API.Controllers
         {
             var reviews = await _reviewService.GetAllAsync();
             return Ok(reviews);
+        }
+
+        /// <summary>
+        /// Gets a paged, filtered, and sorted list of reviews.
+        /// </summary>
+        [AllowAnonymous]
+        [HttpGet("paged")]
+        public async Task<IActionResult> GetPaged(
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 20,
+            [FromQuery] string? sortBy = null,
+            [FromQuery] bool sortDesc = true,
+            [FromQuery] string? search = null,
+            [FromQuery] int? rating = null)
+        {
+            var result = await _reviewService.GetPagedAsync(page, pageSize, sortBy, sortDesc, search, rating);
+            return Ok(result);
+        }
+
+        /// <summary>
+        /// Gets aggregate review rating summary and star breakdown (Admin only).
+        /// </summary>
+        [Authorize(Roles = "Admin")]
+        [HttpGet("summary")]
+        public async Task<IActionResult> GetSummary()
+        {
+            var summary = await _reviewService.GetSummaryAsync();
+            return Ok(summary);
         }
 
         /// <summary>
@@ -68,7 +98,9 @@ namespace QuickEats.API.Controllers
         [HttpGet("my")]
         public async Task<IActionResult> GetMyReviews()
         {
-            var customerId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var customerId))
+                return Forbid();
+
             var reviews = await _reviewService.GetByCustomerIdAsync(customerId);
             return Ok(reviews);
         }
@@ -80,7 +112,9 @@ namespace QuickEats.API.Controllers
         [HttpGet("eligible-orders")]
         public async Task<IActionResult> GetEligibleOrders()
         {
-            var customerId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var customerId))
+                return Forbid();
+
             var eligibleOrders = await _reviewService.GetEligibleOrdersAsync(customerId);
             return Ok(eligibleOrders);
         }
@@ -103,7 +137,9 @@ namespace QuickEats.API.Controllers
         [HttpGet("owner")]
         public async Task<IActionResult> GetOwnerReviews()
         {
-            var ownerId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var ownerId))
+                return Forbid();
+
             var reviews = await _reviewService.GetByOwnerIdAsync(ownerId);
             return Ok(reviews);
         }
@@ -126,7 +162,9 @@ namespace QuickEats.API.Controllers
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateReviewDto dto)
         {
-            var customerId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var customerId))
+                return Forbid();
+
             await _reviewService.CreateAsync(customerId, dto);
             return Ok(new { message = "Review submitted successfully." });
         }
@@ -138,7 +176,9 @@ namespace QuickEats.API.Controllers
         [HttpPut("{id}")]
         public async Task<IActionResult> Update(int id, [FromBody] UpdateReviewDto dto)
         {
-            var customerId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            if (!User.TryGetUserId(out var customerId))
+                return Forbid();
+
             await _reviewService.UpdateAsync(id, customerId, dto);
             return Ok(new { message = "Review updated successfully." });
         }
@@ -146,12 +186,14 @@ namespace QuickEats.API.Controllers
         /// <summary>
         /// Deletes a review (Admin or the Customer who created it).
         /// </summary>
-        [Authorize]
+        [Authorize(Roles = "Admin,Customer")]
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(int id)
         {
-            var userId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-            var role = User.FindFirst(ClaimTypes.Role)?.Value ?? "";
+            if (!User.TryGetUserId(out var userId))
+                return Forbid();
+
+            var role = User.IsInRole("Admin") ? "Admin" : "Customer";
 
             await _reviewService.DeleteAsync(id, userId, role);
             return Ok(new { message = "Review deleted successfully." });
@@ -160,9 +202,10 @@ namespace QuickEats.API.Controllers
         // Check whether the logged-in Owner owns this restaurant.
         private async Task<bool> IsOwnerOfRestaurant(int restaurantId)
         {
-            var ownerId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-            var restaurants = await _restaurantService.GetByOwnerIdAsync(ownerId);
-            return restaurants.Any(r => r.Id == restaurantId);
+            if (!User.TryGetUserId(out var ownerId))
+                return false;
+
+            return await _restaurantService.IsOwnerAsync(restaurantId, ownerId);
         }
     }
 }

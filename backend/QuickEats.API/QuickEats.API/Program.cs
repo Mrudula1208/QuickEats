@@ -1,19 +1,21 @@
 
+using System.Reflection;
+using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using QuickEats.API.Configuration;
 using QuickEats.API.Data;
+using QuickEats.API.Helpers;
 using QuickEats.API.Logging;
 using QuickEats.API.Middleware;
 using QuickEats.API.Repositories;
 using QuickEats.API.Repositories.Interfaces;
 using QuickEats.API.Services;
 using QuickEats.API.Services.Interfaces;
-using System.Reflection;
-using System.Text;
 
 namespace QuickEats.API
 {
@@ -154,11 +156,67 @@ namespace QuickEats.API
                     ValidateIssuerSigningKey = true,
                     ValidIssuer = jwtConfig.Issuer,
                     ValidAudience = jwtConfig.Audience,
+                    ClockSkew = TimeSpan.FromSeconds(30),
                     IssuerSigningKey = new SymmetricSecurityKey(
-    Encoding.UTF8.GetBytes(jwtConfig.Key))
+                        Encoding.UTF8.GetBytes(jwtConfig.Key))
+                };
+
+                options.Events = new JwtBearerEvents
+                {
+                    OnTokenValidated = async context =>
+                    {
+                        var userRepository = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
+                        var (isValid, failureReason) = await JwtTokenValidator.ValidatePrincipalAsync(context.Principal, userRepository);
+                        if (!isValid)
+                        {
+                            context.Fail(failureReason ?? "Session is no longer valid.");
+                        }
+                    }
                 };
             });
-                      builder.Services.AddAuthorization();
+            builder.Services.AddAuthorization();
+
+            builder.Services.AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+                options.AddPolicy("auth", httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 10,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                            QueueLimit = 0
+                        }));
+
+                options.AddPolicy("upload", httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: httpContext.User?.Identity?.Name
+                            ?? httpContext.Connection.RemoteIpAddress?.ToString()
+                            ?? "unknown",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 20,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                            QueueLimit = 0
+                        }));
+
+                options.AddPolicy("payment", httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: httpContext.User.TryGetUserId(out var userId)
+                            ? $"user:{userId}"
+                            : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 10,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                            QueueLimit = 0
+                        }));
+            });
            
             var allowedOrigins = builder.Configuration
                 .GetSection("Cors:AllowedOrigins")
@@ -170,13 +228,25 @@ namespace QuickEats.API
             //    (400/401/403/404/409/500) instead of a 500 HTML error page.
             app.UseMiddleware<ExceptionMiddleware>();
 
-            // 2. EXPOSE SWAGGER EVEN IN PRODUCTION MODE FOR SOMEE
-            app.UseSwagger();
-            app.UseSwaggerUI(c =>
+            // Baseline security response headers (applied before StaticFiles so /uploads/* also receives nosniff).
+            app.Use(async (context, next) =>
             {
-                c.SwaggerEndpoint("/swagger/v1/swagger.json", "QuickEats API v1");
-                c.RoutePrefix = "swagger"; // Exposes the page at your /swagger URL path
+                context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
+                context.Response.Headers.TryAdd("X-Frame-Options", "DENY");
+                context.Response.Headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
+                await next();
             });
+
+            // 2. Swagger UI is enabled in Development, or only when explicitly opted in via Swagger:Enabled.
+            if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("Swagger:Enabled"))
+            {
+                app.UseSwagger();
+                app.UseSwaggerUI(c =>
+                {
+                    c.SwaggerEndpoint("/swagger/v1/swagger.json", "QuickEats API v1");
+                    c.RoutePrefix = "swagger";
+                });
+            }
 
             // Only redirect to HTTPS if not running in Production (Somee Free uses HTTP port 80)
             if (!app.Environment.IsProduction())
@@ -190,11 +260,12 @@ namespace QuickEats.API
             app.UseCors(policy => policy.WithOrigins(allowedOrigins).AllowAnyMethod().AllowAnyHeader());
             app.UseAuthentication();
             app.UseAuthorization();
+            app.UseRateLimiter();
 
             app.MapControllers();
 
-            // Ensure demo delivery partner account, realistic deliveries, coordinates, and hours exist
-            await DatabaseSeeder.SeedAsync(app.Services);
+            // Seed demo data only in Development; Production never creates or resets demo credentials.
+            await DatabaseSeeder.SeedAsync(app.Services, app.Environment.IsDevelopment());
 
             await app.RunAsync();
         }

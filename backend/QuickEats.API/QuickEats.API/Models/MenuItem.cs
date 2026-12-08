@@ -1,4 +1,4 @@
-﻿namespace QuickEats.API.Models
+namespace QuickEats.API.Models
 {
     public class MenuItem
     {
@@ -30,7 +30,6 @@
         public int TotalOrdered { get; set; }
 
         public Restaurant Restaurant { get; set; } = null!;
-        public ICollection<Order> Orders { get; set; } = new List<Order>();
 
     }
 }

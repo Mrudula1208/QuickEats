@@ -11,7 +11,7 @@ namespace QuickEats.API.Models
         public string PasswordHash { get;set; }= string.Empty;
         public string PhoneNumber { get; set; } = string.Empty;
         public string Role { get; set; } = string.Empty;
-        public string? ProfileImageUrl { get; set; }
+        public string ProfileImageUrl { get; set; } = string.Empty;
 
         // Optional geographic coordinates for a customer's current/default location.
         // Nullable so existing users without coordinates never break.

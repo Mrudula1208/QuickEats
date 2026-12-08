@@ -42,7 +42,7 @@
             <span class="material-icons">payments</span>
           </div>
           <div class="od-stat-info">
-            <span class="od-stat-value">₹{{ revenue | number:'1.0-0' }}</span>
+            <span class="od-stat-value">₹{{ revenue() | number:'1.0-0' }}</span>
             <span class="od-stat-label">Total Revenue</span>
           </div>
         </div>
@@ -52,7 +52,7 @@
             <span class="material-icons">receipt_long</span>
           </div>
           <div class="od-stat-info">
-            <span class="od-stat-value">{{ totalOrders }}</span>
+            <span class="od-stat-value">{{ totalOrders() }}</span>
             <span class="od-stat-label">Total Orders</span>
           </div>
         </div>
@@ -62,7 +62,7 @@
             <span class="material-icons">today</span>
           </div>
           <div class="od-stat-info">
-            <span class="od-stat-value">{{ todayOrders }}</span>
+            <span class="od-stat-value">{{ todayOrders() }}</span>
             <span class="od-stat-label">Today's Orders</span>
           </div>
         </div>
@@ -72,7 +72,7 @@
             <span class="material-icons">pending_actions</span>
           </div>
           <div class="od-stat-info">
-            <span class="od-stat-value">{{ pendingOrders }}</span>
+            <span class="od-stat-value">{{ pendingOrders() }}</span>
             <span class="od-stat-label">Pending Orders</span>
           </div>
         </div>
@@ -155,13 +155,13 @@
             </h3>
           </div>
           <div class="od-card-body">
-            @if (popularItems.length === 0) {
+            @if (popularItems().length === 0) {
               <div class="od-empty-inline">
                 <span class="material-icons">restaurant_menu</span>
                 <p>No items ordered yet</p>
               </div>
             } @else {
-              @for (item of popularItems; track item.name) {
+              @for (item of popularItems(); track item.name) {
                 <div class="od-popular-row">
                   <div class="od-popular-rank">{{ $index + 1 }}</div>
                   <div class="od-popular-info">

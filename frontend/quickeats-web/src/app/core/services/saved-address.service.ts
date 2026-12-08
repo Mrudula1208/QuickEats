@@ -75,21 +75,33 @@ export class SavedAddressService {
   // newAddress
   // New Address Object.
   //
-  // Observable<SavedAddressModel>
-  // Wait and return saved Address.
+  // Observable<string>
+  // Wait for response message.
   addAddress(
 
     newAddress: SavedAddressModel
 
-  ): Observable<SavedAddressModel> {
+  ): Observable<string> {
 
     // Go to Backend.
     // Save Address.
-    return this.http.post<SavedAddressModel>(
+    return this.http.post(
       this.apiUrl,
-      newAddress
+      newAddress,
+      { responseType: 'text' }
     );
 
+  }
+
+  updateAddress(
+    id: number,
+    updatedAddress: SavedAddressModel
+  ): Observable<string> {
+    return this.http.put(
+      `${this.apiUrl}/${id}`,
+      updatedAddress,
+      { responseType: 'text' }
+    );
   }
 
   // ==========================================
@@ -102,20 +114,17 @@ export class SavedAddressService {
   // selectedAddressId
   // Address Id.
   //
-  // Observable<any>
+  // Observable<string>
   // Wait for response.
   deleteAddress(
-
     selectedAddressId: number
-
-  ): Observable<any> {
+  ): Observable<string> {
 
     // Go to Backend.
     // Delete Address.
     return this.http.delete(
-
-      `${this.apiUrl}/${selectedAddressId}`
-
+      `${this.apiUrl}/${selectedAddressId}`,
+      { responseType: 'text' }
     );
 
   }
@@ -130,22 +139,18 @@ export class SavedAddressService {
   // selectedAddressId
   // Address Id.
   //
-  // Observable<any>
+  // Observable<string>
   // Wait for response.
   setDefaultAddress(
-
     selectedAddressId: number
-
-  ): Observable<any> {
+  ): Observable<string> {
 
     // Go to Backend.
     // Update Default Address.
     return this.http.put(
-
       `${this.apiUrl}/default/${selectedAddressId}`,
-
-      {}
-
+      {},
+      { responseType: 'text' }
     );
 
   }

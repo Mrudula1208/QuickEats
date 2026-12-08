@@ -19,6 +19,7 @@ namespace QuickEats.API.Services.Interfaces
         Task<PagedResult<RestaurantResponseDto>> GetPagedAsync(int page, int pageSize, string? sortBy, bool sortDesc);
         Task<RestaurantResponseDto?> GetByIdAsync(int id);
         Task<IEnumerable<RestaurantResponseDto>> GetByOwnerIdAsync(int ownerId);
+        Task<bool> IsOwnerAsync(int restaurantId, int ownerId);
         Task CreateAsync(CreateRestaurantDto dto, int ownerId); 
         Task UpdateAsync(int id, UpdateRestaurantDto dto);
         Task DeleteAsync(int id);

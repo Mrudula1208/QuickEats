@@ -9,11 +9,12 @@ import { ImageService } from '../../../core/services/image.service';
 import { MenuItem } from '../../../core/models/menu.model';
 import { Category } from '../../../core/models/category.model';
 import { ToastrService } from 'ngx-toastr';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 @Component({
   selector: 'app-owner-menu-item-form',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, OwnerNavComponent],
+  imports: [CommonModule, FormsModule, RouterLink, OwnerNavComponent, ImageUrlPipe],
   templateUrl: './owner-menu-item-form.html',
   styleUrl: './owner-menu-item-form.scss'
 })
@@ -21,18 +22,18 @@ export class OwnerMenuItemFormComponent {
 
   isEdit = false;
   restaurantId = 0;
-  isSaving = false;
+  isSaving = signal(false);
 
-  item: MenuItem = {
+  item = signal<MenuItem>({
     id: 0, restaurantId: 0, name: '', description: '', price: 0,
     imageUrl: '', isAvailable: true, category: 'Main Course',
     isVeg: true, isBestseller: false, discountPercent: 0
-  };
+  });
 
   selectedFile: File | null = null;
-  imagePreview = '';
-  isUploading = false;
-  categories: Category[] = [];
+  imagePreview = signal('');
+  isUploading = signal(false);
+  categories = signal<Category[]>([]);
 
   constructor(
     private route: ActivatedRoute,
@@ -44,7 +45,7 @@ export class OwnerMenuItemFormComponent {
   ) {
     this.restaurantId = Number(this.route.snapshot.paramMap.get('restaurantId'));
     this.categoryService.getCategories().subscribe({
-      next: (data) => this.categories = data,
+      next: (data) => this.categories.set(data),
       error: () => {}
     });
 
@@ -52,7 +53,7 @@ export class OwnerMenuItemFormComponent {
     if (itemId) {
       this.isEdit = true;
       this.menuService.getMenuById(Number(itemId)).subscribe({
-        next: (data) => this.item = data,
+        next: (data) => this.item.set(data),
         error: () => this.toastr.error('Failed to load menu item')
       });
     }
@@ -63,22 +64,22 @@ export class OwnerMenuItemFormComponent {
     if (input.files && input.files.length > 0) {
       this.selectedFile = input.files[0];
       const reader = new FileReader();
-      reader.onload = () => this.imagePreview = reader.result as string;
+      reader.onload = () => this.imagePreview.set(reader.result as string);
       reader.readAsDataURL(this.selectedFile);
     }
   }
 
   saveItem(): void {
     if (this.selectedFile) {
-      this.isUploading = true;
+      this.isUploading.set(true);
       this.imageService.uploadImage(this.selectedFile, 'menu').subscribe({
         next: (response) => {
-          this.item.imageUrl = response.imageUrl;
-          this.isUploading = false;
+          this.item.update(current => ({ ...current, imageUrl: response.imageUrl }));
+          this.isUploading.set(false);
           this.submitItem();
         },
         error: () => {
-          this.isUploading = false;
+          this.isUploading.set(false);
           this.toastr.error('Failed to upload image');
         }
       });
@@ -88,30 +89,31 @@ export class OwnerMenuItemFormComponent {
   }
 
   private submitItem(): void {
-    this.isSaving = true;
+    this.isSaving.set(true);
+    const currentItem = this.item();
     if (this.isEdit) {
       const dto = {
-        name: this.item.name, description: this.item.description,
-        price: this.item.price, imageUrl: this.item.imageUrl,
-        isAvailable: this.item.isAvailable, category: this.item.category,
-        isVeg: this.item.isVeg, isBestseller: this.item.isBestseller,
-        discountPercent: this.item.discountPercent
+        name: currentItem.name, description: currentItem.description,
+        price: currentItem.price, imageUrl: currentItem.imageUrl,
+        isAvailable: currentItem.isAvailable, category: currentItem.category,
+        isVeg: currentItem.isVeg, isBestseller: currentItem.isBestseller,
+        discountPercent: currentItem.discountPercent
       };
-      this.menuService.updateMenuData(this.item.id, dto).subscribe({
+      this.menuService.updateMenuData(currentItem.id, dto).subscribe({
         next: () => {
           this.toastr.success('Menu item updated');
           this.router.navigate(['/owner/menu', this.restaurantId]);
         },
-        error: () => { this.isSaving = false; this.toastr.error('Failed to update item'); }
+        error: () => { this.isSaving.set(false); this.toastr.error('Failed to update item'); }
       });
     } else {
-      this.item.restaurantId = this.restaurantId;
-      this.menuService.addMenu(this.item).subscribe({
+      const createPayload: MenuItem = { ...currentItem, restaurantId: this.restaurantId };
+      this.menuService.addMenu(createPayload).subscribe({
         next: () => {
           this.toastr.success('Menu item created');
           this.router.navigate(['/owner/menu', this.restaurantId]);
         },
-        error: () => { this.isSaving = false; this.toastr.error('Failed to create item'); }
+        error: () => { this.isSaving.set(false); this.toastr.error('Failed to create item'); }
       });
     }
   }

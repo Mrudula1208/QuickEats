@@ -1,7 +1,7 @@
 import { Component, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ToastrService } from 'ngx-toastr';
+import { RouterLink } from '@angular/router';
 
 interface FaqItem {
   question: string;
@@ -71,17 +71,8 @@ export class HelpComponent {
 
   selectedCategory = signal<string>('All');
   searchQuery = signal<string>('');
-  isSubmitting = signal<boolean>(false);
 
   categories = ['All', 'Orders & Delivery', 'Payment & Refunds', 'Account & Settings'];
-
-  contactForm = {
-    name: '',
-    email: '',
-    subject: 'Order Help',
-    orderId: '',
-    message: ''
-  };
 
   filteredFaqs = computed(() => {
     const cat = this.selectedCategory();
@@ -96,34 +87,13 @@ export class HelpComponent {
     });
   });
 
-  constructor(private toastr: ToastrService) {}
-
   selectCategory(category: string): void {
     this.selectedCategory.set(category);
   }
 
   toggleFaq(faq: FaqItem): void {
-    faq.isOpen = !faq.isOpen;
-  }
-
-  submitTicket(): void {
-    if (!this.contactForm.name || !this.contactForm.email || !this.contactForm.message) {
-      this.toastr.warning('Please fill in all required fields.');
-      return;
-    }
-
-    this.isSubmitting.set(true);
-
-    setTimeout(() => {
-      this.isSubmitting.set(false);
-      this.toastr.success('Support request submitted successfully. Our team will contact you shortly.', 'Ticket Created');
-      this.contactForm = {
-        name: '',
-        email: '',
-        subject: 'Order Help',
-        orderId: '',
-        message: ''
-      };
-    }, 600);
+    this.faqList.update(items =>
+      items.map(item => (item === faq ? { ...item, isOpen: !item.isOpen } : item))
+    );
   }
 }

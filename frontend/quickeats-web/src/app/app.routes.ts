@@ -2,62 +2,11 @@ import { Routes } from '@angular/router';
 import { Home } from './features/customer/home/home';
 import { CustomerLayout } from './layout/customer-layout/customer-layout';
 import { DeliveryLayout } from './layout/delivery-layout/delivery-layout';
-import { RestaurantsComponent } from './features/customer/restaurants/restaurants';
-import { OffersComponent } from './features/customer/offers/offers';
-import { RestaurantDetailsComponent } from './features/customer/restaurant-details/restaurant-details';
-import { CartComponent } from './features/customer/cart/cart';
-import { CheckoutComponent } from './features/customer/checkout/checkout';
-import { OrderHistoryComponent } from './features/customer/order-history/order-history';
-import { OrderDetailsComponent } from './features/customer/order-details/order-details';
-import { OrderTrackingComponent } from './features/customer/order-tracking/order-tracking';
-import { PaymentComponent } from './features/customer/payment/payment';
-import { PaymentHistoryComponent } from './features/customer/payment-history/payment-history';
-import { DeliveryTrackingComponent } from './features/customer/delivery-tracking/delivery-tracking';
-import { OwnerDashboardComponent } from './features/owner/owner-dashboard/owner-dashboard';
-import { OwnerRestaurantsComponent } from './features/owner/owner-restaurants/owner-restaurants';
-import { OwnerRestaurantFormComponent } from './features/owner/owner-restaurant-form/owner-restaurant-form';
-import { OwnerMenuComponent } from './features/owner/owner-menu/owner-menu';
-import { OwnerMenuItemFormComponent } from './features/owner/owner-menu-item-form/owner-menu-item-form';
-import { OwnerOrdersComponent } from './features/owner/owner-orders/owner-orders';
-import { OwnerReviewsComponent } from './features/owner/owner-reviews/owner-reviews';
-import { OwnerProfileComponent } from './features/owner/owner-profile/owner-profile';
 import { authGuard } from './guards/auth.guard';
 import { adminGuard } from './guards/admin.guard';
 import { ownerGuard } from './guards/owner.guard';
 import { deliveryPartnerGuard } from './guards/delivery-partner.guard';
-import { LoginComponent } from './features/auth/login/login';
-import { RegisterComponent } from './features/auth/register/register';
-import { AdminRestaurants } from './features/admin/admin-restaurants/admin-restaurants';
-import { AdminEditRestaurant } from './features/admin/admin-edit-restaurant/admin-edit-restaurant';
-import { AdminOrderDetails } from './features/admin/admin-order-details/admin-order-details';
-import { AdminPaymentDetails } from './features/admin/admin-payment-details/admin-payment-details';
-import { AdminDashboard } from './features/admin/admin-dashboard/admin-dashboard';
-import { AdminAddRestaurant } from './features/admin/admin-add-restaurant/admin-add-restaurant';
-import { AdminMenu } from './features/admin/admin-menu/admin-menu';
-import { AdminAddMenu } from './features/admin/admin-add-menu/admin-add-menu';
-import { AdminEditMenu } from './features/admin/admin-edit-menu/admin-edit-menu';
-import { AdminOrders } from './features/admin/admin-order/admin-order';
-import { AdminPayment } from './features/admin/admin-payment/admin-payment';
-import { AdminDelivery } from './features/admin/admin-delivery/admin-delivery';
-import { AdminDeliveryPartners } from './features/admin/admin-delivery-partners/admin-delivery-partners';
-import { AdminReviews } from './features/admin/admin-reviews/admin-reviews';
-import { AdminUsers } from './features/admin/admin-users/admin-users';
-import { AdminOwners } from './features/admin/admin-owners/admin-owners';
-import { AdminCategories } from './features/admin/admin-categories/admin-categories';
-import { AdminCoupons } from './features/admin/admin-coupons/admin-coupons';
-import { RiderDashboardComponent } from './features/delivery-partner/rider-dashboard/rider-dashboard';
-import { RiderDeliveriesComponent } from './features/delivery-partner/rider-deliveries/rider-deliveries';
-import { RiderDeliveryDetailsComponent } from './features/delivery-partner/rider-delivery-details/rider-delivery-details';
-import { RiderHistoryComponent } from './features/delivery-partner/rider-history/rider-history';
-import { RiderProfileComponent } from './features/delivery-partner/rider-profile/rider-profile';
-import { WishlistComponent } from './features/customer/wishlist/wishlist';
-import { FavoritesComponent } from './features/customer/favorites/favorites';
-import { CouponsComponent } from './features/customer/coupons/coupons';
-import { NotificationsComponent } from './features/customer/notifications/notifications';
-import { SavedAddressComponent } from './features/customer/saved-address/saved-address';
-import { ReviewsComponent } from './features/customer/reviews/reviews';
-import { HelpComponent } from './features/customer/support/help';
-import { AboutComponent, ContactComponent, TermsComponent, PrivacyComponent, RefundPolicyComponent } from './features/customer/support/static-pages';
+import { customerGuard } from './guards/customer.guard';
 
 export const routes: Routes = [
 
@@ -66,11 +15,15 @@ export const routes: Routes = [
   // ==========================================
   {
     path: 'register',
-    component: RegisterComponent
+    loadComponent: () =>
+      import('./features/auth/register/register')
+        .then(m => m.RegisterComponent)
   },
   {
     path: 'login',
-    component: LoginComponent
+    loadComponent: () =>
+      import('./features/auth/login/login')
+        .then(m => m.LoginComponent)
   },
 
   // ==========================================
@@ -86,127 +39,175 @@ export const routes: Routes = [
       },
       {
         path: 'restaurants',
-        component: RestaurantsComponent
+        loadComponent: () =>
+          import('./features/customer/restaurants/restaurants')
+            .then(m => m.RestaurantsComponent)
       },
       {
         path: 'restaurant/:id',
-        component: RestaurantDetailsComponent
+        loadComponent: () =>
+          import('./features/customer/restaurant-details/restaurant-details')
+            .then(m => m.RestaurantDetailsComponent)
       },
       {
         path: 'restaurants/:id',
-        component: RestaurantDetailsComponent
+        loadComponent: () =>
+          import('./features/customer/restaurant-details/restaurant-details')
+            .then(m => m.RestaurantDetailsComponent)
       },
       {
         path: 'offers',
-        component: OffersComponent
+        loadComponent: () =>
+          import('./features/customer/offers/offers')
+            .then(m => m.OffersComponent)
       },
       {
         path: 'cart',
-        component: CartComponent,
-        canActivate: [authGuard]
+        loadComponent: () =>
+          import('./features/customer/cart/cart')
+            .then(m => m.CartComponent),
+        canActivate: [customerGuard]
       },
       {
         path: 'checkout',
-        component: CheckoutComponent,
-        canActivate: [authGuard]
+        loadComponent: () =>
+          import('./features/customer/checkout/checkout')
+            .then(m => m.CheckoutComponent),
+        canActivate: [customerGuard]
       },
       {
         path: 'orders',
-        component: OrderHistoryComponent,
-        canActivate: [authGuard]
+        loadComponent: () =>
+          import('./features/customer/order-history/order-history')
+            .then(m => m.OrderHistoryComponent),
+        canActivate: [customerGuard]
       },
       {
         path: 'orders/:id',
-        component: OrderDetailsComponent,
-        canActivate: [authGuard]
+        loadComponent: () =>
+          import('./features/customer/order-details/order-details')
+            .then(m => m.OrderDetailsComponent),
+        canActivate: [customerGuard]
       },
       {
         path: 'orders/:id/track',
-        component: OrderTrackingComponent,
-        canActivate: [authGuard]
+        loadComponent: () =>
+          import('./features/customer/order-tracking/order-tracking')
+            .then(m => m.OrderTrackingComponent),
+        canActivate: [customerGuard]
       },
       {
         path: 'payment',
-        component: PaymentComponent,
-        canActivate: [authGuard]
+        loadComponent: () =>
+          import('./features/customer/payment/payment')
+            .then(m => m.PaymentComponent),
+        canActivate: [customerGuard]
       },
       {
         path: 'payments',
-        component: PaymentHistoryComponent,
-        canActivate: [authGuard]
+        loadComponent: () =>
+          import('./features/customer/payment-history/payment-history')
+            .then(m => m.PaymentHistoryComponent),
+        canActivate: [customerGuard]
       },
       {
         path: 'order-tracking/:orderId',
-        component: DeliveryTrackingComponent,
-        canActivate: [authGuard]
+        loadComponent: () =>
+          import('./features/customer/delivery-tracking/delivery-tracking')
+            .then(m => m.DeliveryTrackingComponent),
+        canActivate: [customerGuard]
       },
       {
         path: 'dashboard',
         loadComponent: () =>
           import('./features/customer/customer-dashboard/customer-dashboard')
             .then(m => m.CustomerDashboardComponent),
-        canActivate: [authGuard]
+        canActivate: [customerGuard]
       },
       {
         path: 'profile',
         loadComponent: () =>
           import('./features/customer/profile/profile')
             .then(m => m.ProfileComponent),
-        canActivate: [authGuard]
+        canActivate: [customerGuard]
       },
       {
         path: 'wishlist',
-        component: WishlistComponent,
-        canActivate: [authGuard]
+        loadComponent: () =>
+          import('./features/customer/wishlist/wishlist')
+            .then(m => m.WishlistComponent),
+        canActivate: [customerGuard]
       },
       {
         path: 'favorites',
-        component: FavoritesComponent,
-        canActivate: [authGuard]
+        loadComponent: () =>
+          import('./features/customer/favorites/favorites')
+            .then(m => m.FavoritesComponent),
+        canActivate: [customerGuard]
       },
       {
         path: 'coupons',
-        component: CouponsComponent,
-        canActivate: [authGuard]
+        loadComponent: () =>
+          import('./features/customer/coupons/coupons')
+            .then(m => m.CouponsComponent),
+        canActivate: [customerGuard]
       },
       {
         path: 'notifications',
-        component: NotificationsComponent,
+        loadComponent: () =>
+          import('./features/customer/notifications/notifications')
+            .then(m => m.NotificationsComponent),
         canActivate: [authGuard]
       },
       {
         path: 'saved-address',
-        component: SavedAddressComponent,
-        canActivate: [authGuard]
+        loadComponent: () =>
+          import('./features/customer/saved-address/saved-address')
+            .then(m => m.SavedAddressComponent),
+        canActivate: [customerGuard]
       },
       {
         path: 'reviews',
-        component: ReviewsComponent,
+        loadComponent: () =>
+          import('./features/customer/reviews/reviews')
+            .then(m => m.ReviewsComponent),
         canActivate: [authGuard]
       },
       {
         path: 'help',
-        component: HelpComponent
+        loadComponent: () =>
+          import('./features/customer/support/help')
+            .then(m => m.HelpComponent)
       },
       {
         path: 'about',
-        component: AboutComponent
+        loadComponent: () =>
+          import('./features/customer/support/static-pages')
+            .then(m => m.AboutComponent)
       },
       {
         path: 'contact',
-        component: ContactComponent
+        loadComponent: () =>
+          import('./features/customer/support/static-pages')
+            .then(m => m.ContactComponent)
       },
       {
         path: 'terms',
-        component: TermsComponent
+        loadComponent: () =>
+          import('./features/customer/support/static-pages')
+            .then(m => m.TermsComponent)
       },
       {
         path: 'privacy',
-        component: PrivacyComponent
+        loadComponent: () =>
+          import('./features/customer/support/static-pages')
+            .then(m => m.PrivacyComponent)
       },
       {
         path: 'refund-policy',
-        component: RefundPolicyComponent
+        loadComponent: () =>
+          import('./features/customer/support/static-pages')
+            .then(m => m.RefundPolicyComponent)
       }
     ]
   },
@@ -216,112 +217,156 @@ export const routes: Routes = [
   // ==========================================
   {
     path: 'admin/dashboard',
-    component: AdminDashboard,
+    loadComponent: () =>
+      import('./features/admin/admin-dashboard/admin-dashboard')
+        .then(m => m.AdminDashboard),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/users',
-    component: AdminUsers,
+    loadComponent: () =>
+      import('./features/admin/admin-users/admin-users')
+        .then(m => m.AdminUsers),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/owners',
-    component: AdminOwners,
+    loadComponent: () =>
+      import('./features/admin/admin-owners/admin-owners')
+        .then(m => m.AdminOwners),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/categories',
-    component: AdminCategories,
+    loadComponent: () =>
+      import('./features/admin/admin-categories/admin-categories')
+        .then(m => m.AdminCategories),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/coupons',
-    component: AdminCoupons,
+    loadComponent: () =>
+      import('./features/admin/admin-coupons/admin-coupons')
+        .then(m => m.AdminCoupons),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/restaurants',
-    component: AdminRestaurants,
+    loadComponent: () =>
+      import('./features/admin/admin-restaurants/admin-restaurants')
+        .then(m => m.AdminRestaurants),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/add-restaurant',
-    component: AdminAddRestaurant,
+    loadComponent: () =>
+      import('./features/admin/admin-add-restaurant/admin-add-restaurant')
+        .then(m => m.AdminAddRestaurant),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/edit-restaurant/:id',
-    component: AdminEditRestaurant,
+    loadComponent: () =>
+      import('./features/admin/admin-edit-restaurant/admin-edit-restaurant')
+        .then(m => m.AdminEditRestaurant),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/menu',
-    component: AdminMenu,
+    loadComponent: () =>
+      import('./features/admin/admin-menu/admin-menu')
+        .then(m => m.AdminMenu),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/add-menu',
-    component: AdminAddMenu,
+    loadComponent: () =>
+      import('./features/admin/admin-add-menu/admin-add-menu')
+        .then(m => m.AdminAddMenu),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/edit-menu/:id',
-    component: AdminEditMenu,
+    loadComponent: () =>
+      import('./features/admin/admin-edit-menu/admin-edit-menu')
+        .then(m => m.AdminEditMenu),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/order',
-    component: AdminOrders,
+    loadComponent: () =>
+      import('./features/admin/admin-order/admin-order')
+        .then(m => m.AdminOrders),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/orders',
-    component: AdminOrders,
+    loadComponent: () =>
+      import('./features/admin/admin-order/admin-order')
+        .then(m => m.AdminOrders),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/order-details/:id',
-    component: AdminOrderDetails,
+    loadComponent: () =>
+      import('./features/admin/admin-order-details/admin-order-details')
+        .then(m => m.AdminOrderDetails),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/payment-details/:id',
-    component: AdminPaymentDetails,
+    loadComponent: () =>
+      import('./features/admin/admin-payment-details/admin-payment-details')
+        .then(m => m.AdminPaymentDetails),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/payment',
-    component: AdminPayment,
+    loadComponent: () =>
+      import('./features/admin/admin-payment/admin-payment')
+        .then(m => m.AdminPayment),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/payments',
-    component: AdminPayment,
+    loadComponent: () =>
+      import('./features/admin/admin-payment/admin-payment')
+        .then(m => m.AdminPayment),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/delivery',
-    component: AdminDelivery,
+    loadComponent: () =>
+      import('./features/admin/admin-delivery/admin-delivery')
+        .then(m => m.AdminDelivery),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/deliveries',
-    component: AdminDelivery,
+    loadComponent: () =>
+      import('./features/admin/admin-delivery/admin-delivery')
+        .then(m => m.AdminDelivery),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/delivery-partners',
-    component: AdminDeliveryPartners,
+    loadComponent: () =>
+      import('./features/admin/admin-delivery-partners/admin-delivery-partners')
+        .then(m => m.AdminDeliveryPartners),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/riders',
-    component: AdminDeliveryPartners,
+    loadComponent: () =>
+      import('./features/admin/admin-delivery-partners/admin-delivery-partners')
+        .then(m => m.AdminDeliveryPartners),
     canActivate: [adminGuard]
   },
   {
     path: 'admin/reviews',
-    component: AdminReviews,
+    loadComponent: () =>
+      import('./features/admin/admin-reviews/admin-reviews')
+        .then(m => m.AdminReviews),
     canActivate: [adminGuard]
   },
 
@@ -330,52 +375,72 @@ export const routes: Routes = [
   // ==========================================
   {
     path: 'owner',
-    component: OwnerDashboardComponent,
+    loadComponent: () =>
+      import('./features/owner/owner-dashboard/owner-dashboard')
+        .then(m => m.OwnerDashboardComponent),
     canActivate: [ownerGuard]
   },
   {
     path: 'owner/restaurants',
-    component: OwnerRestaurantsComponent,
+    loadComponent: () =>
+      import('./features/owner/owner-restaurants/owner-restaurants')
+        .then(m => m.OwnerRestaurantsComponent),
     canActivate: [ownerGuard]
   },
   {
     path: 'owner/restaurants/new',
-    component: OwnerRestaurantFormComponent,
+    loadComponent: () =>
+      import('./features/owner/owner-restaurant-form/owner-restaurant-form')
+        .then(m => m.OwnerRestaurantFormComponent),
     canActivate: [ownerGuard]
   },
   {
     path: 'owner/restaurants/:id/edit',
-    component: OwnerRestaurantFormComponent,
+    loadComponent: () =>
+      import('./features/owner/owner-restaurant-form/owner-restaurant-form')
+        .then(m => m.OwnerRestaurantFormComponent),
     canActivate: [ownerGuard]
   },
   {
     path: 'owner/menu/:id',
-    component: OwnerMenuComponent,
+    loadComponent: () =>
+      import('./features/owner/owner-menu/owner-menu')
+        .then(m => m.OwnerMenuComponent),
     canActivate: [ownerGuard]
   },
   {
     path: 'owner/menu/:restaurantId/new',
-    component: OwnerMenuItemFormComponent,
+    loadComponent: () =>
+      import('./features/owner/owner-menu-item-form/owner-menu-item-form')
+        .then(m => m.OwnerMenuItemFormComponent),
     canActivate: [ownerGuard]
   },
   {
     path: 'owner/menu/:restaurantId/:itemId/edit',
-    component: OwnerMenuItemFormComponent,
+    loadComponent: () =>
+      import('./features/owner/owner-menu-item-form/owner-menu-item-form')
+        .then(m => m.OwnerMenuItemFormComponent),
     canActivate: [ownerGuard]
   },
   {
     path: 'owner/orders',
-    component: OwnerOrdersComponent,
+    loadComponent: () =>
+      import('./features/owner/owner-orders/owner-orders')
+        .then(m => m.OwnerOrdersComponent),
     canActivate: [ownerGuard]
   },
   {
     path: 'owner/reviews',
-    component: OwnerReviewsComponent,
+    loadComponent: () =>
+      import('./features/owner/owner-reviews/owner-reviews')
+        .then(m => m.OwnerReviewsComponent),
     canActivate: [ownerGuard]
   },
   {
     path: 'owner/profile',
-    component: OwnerProfileComponent,
+    loadComponent: () =>
+      import('./features/owner/owner-profile/owner-profile')
+        .then(m => m.OwnerProfileComponent),
     canActivate: [ownerGuard]
   },
 
@@ -394,23 +459,33 @@ export const routes: Routes = [
       },
       {
         path: 'dashboard',
-        component: RiderDashboardComponent
+        loadComponent: () =>
+          import('./features/delivery-partner/rider-dashboard/rider-dashboard')
+            .then(m => m.RiderDashboardComponent)
       },
       {
         path: 'deliveries',
-        component: RiderDeliveriesComponent
+        loadComponent: () =>
+          import('./features/delivery-partner/rider-deliveries/rider-deliveries')
+            .then(m => m.RiderDeliveriesComponent)
       },
       {
         path: 'deliveries/:id',
-        component: RiderDeliveryDetailsComponent
+        loadComponent: () =>
+          import('./features/delivery-partner/rider-delivery-details/rider-delivery-details')
+            .then(m => m.RiderDeliveryDetailsComponent)
       },
       {
         path: 'history',
-        component: RiderHistoryComponent
+        loadComponent: () =>
+          import('./features/delivery-partner/rider-history/rider-history')
+            .then(m => m.RiderHistoryComponent)
       },
       {
         path: 'profile',
-        component: RiderProfileComponent
+        loadComponent: () =>
+          import('./features/delivery-partner/rider-profile/rider-profile')
+            .then(m => m.RiderProfileComponent)
       }
     ]
   },
@@ -423,5 +498,9 @@ export const routes: Routes = [
     path: 'rider',
     redirectTo: 'delivery/dashboard',
     pathMatch: 'full'
+  },
+  {
+    path: '**',
+    redirectTo: ''
   }
 ];

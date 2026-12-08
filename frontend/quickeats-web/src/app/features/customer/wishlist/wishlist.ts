@@ -7,11 +7,12 @@ import { CartService } from '../../../core/services/cart.service';
 import { MenuService } from '../../../core/services/menu.service';
 import { MenuItem } from '../../../core/models/menu.model';
 import { ToastrService } from 'ngx-toastr';
+import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
 @Component({
   selector: 'app-wishlist',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, ImageUrlPipe],
   templateUrl: './wishlist.html',
   styleUrl: './wishlist.scss'
 })
@@ -55,7 +56,10 @@ export class WishlistComponent {
       next: (menus: MenuItem[]) => {
         const menuItem = menus.find(m => m.id === item.menuId);
         if (menuItem) {
-          this.cartService.addToCart(menuItem);
+          if (!this.cartService.addToCart(menuItem)) {
+            this.toastr.warning('Your cart contains items from another restaurant. Clear your cart first to switch restaurants.');
+            return;
+          }
           this.toastr.success(`${item.foodName} added to cart`);
         } else {
           this.toastr.error('Item not available');

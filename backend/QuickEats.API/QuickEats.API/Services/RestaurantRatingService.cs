@@ -1,4 +1,4 @@
-﻿using QuickEats.API.DTos.Payment;
+using QuickEats.API.DTos.Payment;
 using QuickEats.API.DTos.RestaurantRating;
 using QuickEats.API.Exceptions;
 using QuickEats.API.Models;
@@ -11,9 +11,18 @@ namespace QuickEats.API.Services
     public class RestaurantRatingService:IRestaurantRatingService
     {
         private readonly IRestaurantRatingRepository _restaurantRatingRepository;
-        public RestaurantRatingService(IRestaurantRatingRepository repository) {
+        private readonly IRestaurantRepository _restaurantRepository;
+        private readonly IOrderRepository _orderRepository;
+
+        public RestaurantRatingService(
+            IRestaurantRatingRepository repository,
+            IRestaurantRepository restaurantRepository,
+            IOrderRepository orderRepository)
+        {
             _restaurantRatingRepository = repository;
-    }
+            _restaurantRepository = restaurantRepository;
+            _orderRepository = orderRepository;
+        }
 
         public async Task<IEnumerable<RestaurantRatingResponseDto>> GetAllAsync()
         {
@@ -86,12 +95,38 @@ namespace QuickEats.API.Services
 
         public async Task AddAsync(CreateRestaurantRatingDto dto, int userId)
         {
+            if (dto.Rating < 1 || dto.Rating > 5)
+            {
+                throw new BadRequestException("Rating must be between 1 and 5.");
+            }
+
+            var restaurant = await _restaurantRepository.GetByIdAsync(dto.RestaurantId);
+            if (restaurant == null)
+            {
+                throw new NotFoundException($"Restaurant with Id {dto.RestaurantId} not found.");
+            }
+
+            var userOrders = await _orderRepository.GetByUserIdAsync(userId);
+            bool hasDeliveredOrder = userOrders.Any(o =>
+                o.RestaurantId == dto.RestaurantId &&
+                string.Equals(o.Status, "Delivered", StringComparison.OrdinalIgnoreCase));
+
+            if (!hasDeliveredOrder)
+            {
+                throw new BadRequestException("You can only rate restaurants after your order has been successfully Delivered.");
+            }
+
+            if (await _restaurantRatingRepository.HasUserRatedRestaurantAsync(userId, dto.RestaurantId))
+            {
+                throw new BadRequestException("You have already rated this restaurant.");
+            }
+
             var rating = new RestaurantRating
             {
                 RestaurantId = dto.RestaurantId,
                 UserId = userId,
                 Rating = dto.Rating,
-                Review = dto.Review,
+                Review = dto.Review?.Trim() ?? string.Empty,
                 CreatedAt = DateTime.UtcNow
             };
 

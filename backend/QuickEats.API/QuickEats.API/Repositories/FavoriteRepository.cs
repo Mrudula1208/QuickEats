@@ -27,6 +27,7 @@ namespace QuickEats.API.Repositories
         public async Task<IEnumerable<Favorite>> GetByUserIdAsync(int userId)
         {
             return await _context.Favorites
+                .AsNoTracking()
                 .Where(favorite => favorite.UserId == userId)
                 .ToListAsync();
         }

@@ -21,15 +21,15 @@ export class CategoryService {
     return this.http.get<Category>(`${this.apiUrl}/${id}`);
   }
 
-  addCategory(category: { name: string }): Observable<any> {
-    return this.http.post(this.apiUrl, category);
+  addCategory(category: { name: string }): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(this.apiUrl, category);
   }
 
-  updateCategory(id: number, category: { name: string }): Observable<any> {
-    return this.http.put(`${this.apiUrl}/${id}`, category);
+  updateCategory(id: number, category: { name: string }): Observable<{ message: string }> {
+    return this.http.put<{ message: string }>(`${this.apiUrl}/${id}`, category);
   }
 
-  deleteCategory(id: number): Observable<any> {
-    return this.http.delete(`${this.apiUrl}/${id}`);
+  deleteCategory(id: number): Observable<{ message: string }> {
+    return this.http.delete<{ message: string }>(`${this.apiUrl}/${id}`);
   }
 }

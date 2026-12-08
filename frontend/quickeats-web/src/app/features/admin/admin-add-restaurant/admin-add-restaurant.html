@@ -77,8 +77,8 @@
         accept="image/jpeg,image/png,image/webp"
         (change)="onFileSelected($event)">
 
-    @if (imagePreview) {
-        <img [src]="imagePreview" class="image-preview" alt="Preview">
+    @if (imagePreview()) {
+        <img [src]="imagePreview()" class="image-preview" alt="Preview">
     }
 
     <!-- Opening Hours -->
@@ -121,9 +121,9 @@
 
     <button
         type="submit"
-        [disabled]="restaurantForm.invalid || isUploading">
+        [disabled]="restaurantForm.invalid || isUploading()">
 
-        @if (isUploading) {
+        @if (isUploading()) {
             Uploading...
         }
         @else {

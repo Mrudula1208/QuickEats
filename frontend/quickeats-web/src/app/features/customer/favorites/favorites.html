@@ -44,7 +44,7 @@
         @for (fav of favorites(); track fav.favoriteId) {
           <div class="fav-card" (click)="openRestaurant(fav.restaurantId)">
             <div class="fav-card-img">
-              <img [src]="fav.restaurantImage" [alt]="fav.restaurantName">
+              <img [src]="fav.restaurantImage | imageUrl" [alt]="fav.restaurantName">
               <button class="fav-remove-btn" (click)="removeFavorite(fav, $event)" title="Remove from favorites">
                 <span class="material-icons">favorite</span>
               </button>

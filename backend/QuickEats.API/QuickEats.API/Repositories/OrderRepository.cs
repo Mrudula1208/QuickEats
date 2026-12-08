@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Identity.Client;
 using QuickEats.API.Common;
 using QuickEats.API.Data;
+using QuickEats.API.DTos.Order;
 using QuickEats.API.Models;
 using QuickEats.API.Repositories.Interfaces;
 using System.Threading.Tasks;
@@ -32,8 +32,11 @@ namespace QuickEats.API.Repositories
 
         }
 
-        public async Task<PagedResult<Order>> GetPagedAsync(int page, int pageSize, string? sortBy, bool sortDesc)
+        public async Task<PagedResult<Order>> GetPagedAsync(int page, int pageSize, string? sortBy, bool sortDesc, string? search = null, string? status = null)
         {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+
             var query = _context.Orders
                 .AsNoTracking()
                 .Include(o => o.User)
@@ -44,6 +47,28 @@ namespace QuickEats.API.Repositories
                 .Include(o => o.OrderDeliveries)
                 .ThenInclude(od => od.DeliveryPartner)
                 .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status.Trim(), "all", StringComparison.OrdinalIgnoreCase))
+            {
+                var normalizedStatus = status.Replace(" ", "").ToLower();
+                query = query.Where(o => o.Status.Replace(" ", "").ToLower() == normalizedStatus);
+            }
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var rawTerm = search.Trim();
+                var term = rawTerm.ToLower();
+                var hasNumericId = int.TryParse(rawTerm.TrimStart('#'), out var orderIdTerm);
+
+                query = query.Where(o =>
+                    (hasNumericId && o.Id == orderIdTerm) ||
+                    o.Id.ToString().Contains(term) ||
+                    (o.User != null && o.User.Name.ToLower().Contains(term)) ||
+                    (o.Restaurant != null && o.Restaurant.Name.ToLower().Contains(term)) ||
+                    (o.PhoneNumber != null && o.PhoneNumber.ToLower().Contains(term)) ||
+                    (o.DeliveryAddress != null && o.DeliveryAddress.ToLower().Contains(term)) ||
+                    o.OrderDeliveries.Any(od => od.DeliveryPartner != null && od.DeliveryPartner.Name.ToLower().Contains(term)));
+            }
 
             query = sortBy?.ToLower() switch
             {
@@ -65,6 +90,44 @@ namespace QuickEats.API.Repositories
                 TotalCount = totalCount,
                 Page = page,
                 PageSize = pageSize
+            };
+        }
+
+        public async Task<OrderSummaryDto> GetSummaryAsync()
+        {
+            var grouped = await _context.Orders
+                .AsNoTracking()
+                .GroupBy(o => o.Status)
+                .Select(g => new { Status = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            var inProgressStatuses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "pending",
+                "confirmed",
+                "preparing",
+                "ready for pickup",
+                "ready",
+                "assigned",
+                "picked up",
+                "out for delivery",
+                "outfordelivery"
+            };
+
+            var total = grouped.Sum(g => g.Count);
+            var pending = grouped.Where(g => inProgressStatuses.Contains((g.Status ?? string.Empty).Trim())).Sum(g => g.Count);
+            var delivered = grouped.Where(g => string.Equals((g.Status ?? string.Empty).Trim(), "delivered", StringComparison.OrdinalIgnoreCase)).Sum(g => g.Count);
+            var revenue = await _context.Orders
+                .AsNoTracking()
+                .Where(DashboardRepository.RevenueOrderFilter)
+                .SumAsync(o => (decimal?)o.TotalAmount) ?? 0m;
+
+            return new OrderSummaryDto
+            {
+                Total = total,
+                Pending = pending,
+                Delivered = delivered,
+                Revenue = revenue
             };
         }
 

@@ -182,7 +182,7 @@
             <div class="image-upload-row">
               <div class="image-preview-box">
                 @if (imagePreview() || restaurant()!.imageUrl) {
-                  <img [src]="imagePreview() || restaurant()!.imageUrl" alt="Restaurant Preview" class="preview-img">
+                  <img [src]="imagePreview() || (restaurant()!.imageUrl | imageUrl)" alt="Restaurant Preview" class="preview-img">
                 } @else {
                   <div class="no-img-placeholder">
                     <span class="material-icons">add_photo_alternate</span>
